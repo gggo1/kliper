@@ -1,0 +1,71 @@
+name: Build APK
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Get whisper.cpp
+        run: |
+          git clone --depth 1 --branch v1.9.5 https://github.com/ggml-org/whisper.cpp whisper.cpp
+          sed -i 's/params.language = "en"/params.language = "ru"/' whisper.cpp/examples/whisper.android/lib/src/main/jni/whisper/jni.c
+          sed -i "s/abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'/abiFilters 'arm64-v8a'/" whisper.cpp/examples/whisper.android/lib/build.gradle
+          grep -n 'params.language' whisper.cpp/examples/whisper.android/lib/src/main/jni/whisper/jni.c
+          grep -n 'abiFilters' whisper.cpp/examples/whisper.android/lib/build.gradle
+      - name: Get sherpa-onnx
+        run: |
+          V=v1.13.8
+          curl -sL -o sherpa.tar.bz2 "https://github.com/k2-fsa/sherpa-onnx/releases/download/$V/sherpa-onnx-$V-android.tar.bz2"
+          mkdir -p sherpa-x app/src/main/jniLibs/arm64-v8a
+          tar -xjf sherpa.tar.bz2 -C sherpa-x
+          cp sherpa-x/jniLibs/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/
+          git clone --depth 1 --branch $V https://github.com/k2-fsa/sherpa-onnx sherpa-src
+          mkdir -p app/src/main/java/com/k2fsa/sherpa/onnx
+          cp sherpa-src/sherpa-onnx/kotlin-api/Tts.kt app/src/main/java/com/k2fsa/sherpa/onnx/
+          ls -la app/src/main/jniLibs/arm64-v8a
+      - name: Android NDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "ndk;25.2.9519653" "cmake;3.22.1" || true
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Prepare signing key
+        env:
+          KS_B64: ${{ secrets.KLIPER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/kliper-release.jks"
+            echo "KLIPER_KEYSTORE=$RUNNER_TEMP/kliper-release.jks" >> "$GITHUB_ENV"
+          fi
+      - run: gradle assembleRelease --no-daemon
+        env:
+          KLIPER_STORE_PASSWORD: ${{ secrets.KLIPER_STORE_PASSWORD }}
+          KLIPER_KEY_ALIAS: ${{ secrets.KLIPER_KEY_ALIAS }}
+          KLIPER_KEY_PASSWORD: ${{ secrets.KLIPER_KEY_PASSWORD }}
+      - name: Name APK
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/release/app-release.apk "kliper-$VER.apk"
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kliper-${{ env.VER }}
+          path: kliper-${{ env.VER }}.apk
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: kliper-${{ env.VER }}.apk
+          generate_release_notes: true
+          prerelease: true

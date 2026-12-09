@@ -1,0 +1,17 @@
+build/
+.gradle/
+local.properties
+*.apk
+whisper.cpp/
+sherpa-x/
+sherpa-src/
+sherpa.tar.bz2
+app/src/main/jniLibs/
+app/src/main/java/com/k2fsa/
+*.jks
+*.keystore
+keystore.properties
+*.apk
+.idea/
+*.iml
+.DS_Store
