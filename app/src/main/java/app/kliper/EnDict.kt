@@ -802,4 +802,5 @@ private fun en6(m: HashMap<String, String>) {
     m["Сохранено в галерею, папка Movies/Klipper."] = "Saved to the gallery, folder Movies/Klipper."
     m["Не удалось сохранить. Попробуй ещё раз."] = "Could not save. Try again."
     m["Ролик удалён, в галерею не сохранён."] = "Video removed, not saved to the gallery."
+    m["Политика конфиденциальности"] = "Privacy policy"
 }

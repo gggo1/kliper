@@ -259,6 +259,13 @@ fun HelpCard(p: Project) {
             }
         }
         Spacer(Modifier.height(10.dp))
+        Secondary("Политика конфиденциальности") {
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL + "/blob/main/PRIVACY.md")))
+            } catch (e: Exception) {
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Secondary("Поделиться приложением") {
             try {
                 val send = Intent(Intent.ACTION_SEND).apply {
