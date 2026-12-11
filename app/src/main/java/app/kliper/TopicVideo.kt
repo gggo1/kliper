@@ -44,6 +44,13 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -51,6 +58,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicReference
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -96,6 +105,9 @@ class TopicState {
     var blur by mutableStateOf(true)
     var title by mutableStateOf("")
     var musicStyle by mutableIntStateOf(-1)
+    // Ход сборки живёт здесь, а не в общем состоянии проекта: «Видео по теме» работает параллельно с автопилотом и другими задачами.
+    var progress by mutableStateOf(0f)
+    var job: Job? = null
     val scenes = mutableStateListOf<TopicScene>()
     var scripting by mutableStateOf(false)
     var building by mutableStateOf(false)
@@ -419,9 +431,8 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
     val scenes = ts.scenes.toList().filter { it.say.isNotBlank() }
     val tmp = ArrayList<File>()
     fun say(msg: String, prog: Float) {
-        p.aiStatus = msg
         ts.status = msg
-        p.trProgress = prog
+        ts.progress = prog
     }
     ts.building = true
     ts.error = ""
@@ -448,13 +459,7 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
         for ((i, sc) in scenes.withIndex()) {
             currentCoroutineContext().ensureActive()
             say("Озвучиваю: сцена ${i + 1} из $n", 0.05f + 0.25f * i / n)
-            val r = withContext(Dispatchers.Default) {
-                if (engine == "gemini") {
-                    geminiSpeak(ctx, p.geminiKey, GEMINI_VOICES[ts.geminiVoice.coerceIn(0, GEMINI_VOICES.size - 1)].id, 1, 1, sc.say)
-                } else {
-                    piperSpeak(ctx, engine, sc.say, 1.0f, 0) { }
-                }
-            }
+            val r = speakScene(ctx, p, ts, i, n, sc.say) { m, f -> say(m, f) }
             val f = File(ctx.cacheDir, "topic_voice_$i.wav")
             r.file.copyTo(f, overwrite = true)
             tmp.add(f)
@@ -593,6 +598,7 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
         say("Ролик готов за ${(System.currentTimeMillis() - started) / 1000} с. Открой вкладку «Видео», посмотри его и сохрани в галерею.", 1f)
         p.status = ts.status
     } catch (e: CancellationException) {
+        ts.status = "Остановлено."
         throw e
     } catch (e: Exception) {
         AppLog.err("видео по теме", e)
@@ -604,12 +610,54 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
     }
 }
 
+// ---------- озвучка одной сцены
+// Отдельные потоки для голоса: автопилот и другие задачи не занимают их.
+private val ttsPool = Executors.newFixedThreadPool(2) { r -> Thread(r, "kliper-tts") }.asCoroutineDispatcher()
+private val ttsScope = CoroutineScope(SupervisorJob() + ttsPool)
+
+// Озвучивает сцену с таймаутом и живым счётчиком секунд в статусе. Если голос не ответил, сборка останавливается с понятной ошибкой,
+// а не висит молча. Сборку можно остановить и кнопкой: ожидание прерывается сразу.
+private suspend fun speakScene(ctx: Context, p: Project, ts: TopicState, i: Int, n: Int, text: String, say: (String, Float) -> Unit): Spoken {
+    val engine = ts.voiceId
+    val limitMs = if (engine == "gemini") 270000L else 240000L
+    val t0 = System.currentTimeMillis()
+    val note = AtomicReference("")
+    AppLog.info("видео по теме", "озвучка сцены ${i + 1} из $n: старт, голос $engine")
+    val work = ttsScope.async {
+        if (engine == "gemini") {
+            geminiSpeak(ctx, p.geminiKey, GEMINI_VOICES[ts.geminiVoice.coerceIn(0, GEMINI_VOICES.size - 1)].id, 1, 1, text, limitMs - 20000L) { m -> note.set(m) }
+        } else {
+            piperSpeak(ctx, engine, text, 1.0f, 0) { }
+        }
+    }
+    val ticker = CoroutineScope(currentCoroutineContext()).launch {
+        while (true) {
+            delay(1000L)
+            val sec = (System.currentTimeMillis() - t0) / 1000L
+            val extra = note.get()
+            say("Озвучиваю: сцена ${i + 1} из $n, идёт $sec с" + (if (extra.isEmpty()) "" else ". $extra"), 0.05f + 0.25f * i / n)
+        }
+    }
+    try {
+        val r = withTimeoutOrNull(limitMs) { work.await() }
+        if (r == null) {
+            AppLog.err("видео по теме", "озвучка сцены ${i + 1} не ответила за ${limitMs / 1000L} с")
+            throw Exception("Озвучка сцены ${i + 1} не ответила за ${limitMs / 1000L} с. Телефон занят или нет связи с голосом. Попробуй ещё раз или выбери другой голос.")
+        }
+        AppLog.info("видео по теме", "озвучка сцены ${i + 1} из $n: готово за ${(System.currentTimeMillis() - t0) / 1000L} с")
+        return r
+    } finally {
+        ticker.cancel()
+        if (work.isActive) work.cancel()
+    }
+}
+
 // ---------- карточка на вкладке «Видео»
 @Composable
 fun TopicCard(p: Project) {
     val ctx = LocalContext.current
     val ts = AppState.topic
-    val busy = p.aiBusy || p.busy || ts.building
+    val busy = ts.building || AppState.manga.working
     var pendingScene by remember { mutableIntStateOf(-1) }
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -808,10 +856,8 @@ fun TopicCard(p: Project) {
                         ts.error = "Для голоса Gemini нужен ключ Gemini в Настройках."
                     } else {
                         ts.building = true
-                        p.aiBusy = true
-                        p.aiStatus = "Начинаю…"
                         ts.status = "Начинаю…"
-                        p.trProgress = 0f
+                        ts.progress = 0f
                         startWork(ctx, "topic")
                     }
                 }
@@ -820,11 +866,13 @@ fun TopicCard(p: Project) {
         if (ts.building) {
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
-                progress = { p.trProgress },
+                progress = { ts.progress },
                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(9.dp)),
                 color = Ac2,
                 trackColor = S1
             )
+            Spacer(Modifier.height(8.dp))
+            Secondary("Остановить") { ts.job?.cancel() }
         }
         if (ts.status.isNotEmpty()) {
             Spacer(Modifier.height(6.dp))

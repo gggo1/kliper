@@ -600,7 +600,7 @@ fun MangaScreen(p: Project) {
             st.musicMode = 2
         }
     }
-    val busy = st.working || p.aiBusy
+    val busy = st.working || p.aiBusy || AppState.topic.building
     val hasKey = p.groqKey.isNotBlank()
     val voiceReady = remember(st.voiceId, st.working) { st.voiceId == "phone" || st.voiceId == "gemini" || Piper.ready(ctx, st.voiceId) }
     Column(Modifier.verticalScroll(rememberScrollState())) {

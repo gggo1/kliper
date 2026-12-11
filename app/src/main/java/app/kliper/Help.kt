@@ -174,6 +174,11 @@ fun HelpCard(p: Project) {
     var res by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var logMsg by remember { mutableStateOf("") }
+    var updBusy by remember { mutableStateOf(false) }
+    var updMsg by remember { mutableStateOf("") }
+    var updInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+    var updLoading by remember { mutableStateOf(false) }
+    var updFailed by remember { mutableStateOf(false) }
     val ver = remember {
         try {
             ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
@@ -215,6 +220,73 @@ fun HelpCard(p: Project) {
                 scope.launch {
                     res = withContext(Dispatchers.IO) { checkPixabayKey(p.pixabayKey) }
                     busy = false
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Secondary(if (updBusy) "Проверяю…" else "Проверить обновление") {
+            if (!updBusy && !updLoading) {
+                updBusy = true
+                updMsg = ""
+                updInfo = null
+                updFailed = false
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { checkUpdate(ver) }
+                    updMsg = r.msg
+                    updInfo = r.info
+                    updBusy = false
+                }
+            }
+        }
+        if (updMsg.isNotEmpty()) {
+            Text(updMsg, color = if (updFailed) Err else Mu, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        val upd = updInfo
+        if (upd != null && upd.apkUrl.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Primary(if (updLoading) "Скачиваю…" else "Скачать и установить") {
+                if (!updLoading) {
+                    if (!canInstallPackages(ctx)) {
+                        updFailed = false
+                        updMsg = "Разреши Клиперу устанавливать приложения: включи переключатель на открывшемся экране, вернись и нажми кнопку ещё раз."
+                        openInstallSettings(ctx)
+                    } else {
+                        updLoading = true
+                        updFailed = false
+                        updMsg = "Скачиваю обновление…"
+                        scope.launch {
+                            try {
+                                val f = downloadUpdate(ctx, upd) { d, t ->
+                                    updMsg = if (t > 0L) "Скачиваю: ${d / 1048576L} из ${t / 1048576L} МБ" else "Скачиваю обновление…"
+                                }
+                                val bad = verifyUpdate(ctx, f)
+                                if (bad != null) {
+                                    f.delete()
+                                    updFailed = true
+                                    updMsg = bad
+                                } else if (startInstall(ctx, f)) {
+                                    updMsg = "Готово. Подтверди установку в окне Android."
+                                } else {
+                                    updFailed = true
+                                    updMsg = "Не удалось открыть установщик Android."
+                                }
+                            } catch (e: Exception) {
+                                AppLog.err("обновление", e)
+                                updFailed = true
+                                updMsg = "Не удалось скачать обновление: " + friendlyError(e)
+                            }
+                            updLoading = false
+                        }
+                    }
+                }
+            }
+        }
+        if (upd != null && (upd.apkUrl.isEmpty() || updFailed)) {
+            Spacer(Modifier.height(8.dp))
+            Secondary("Открыть страницу релиза") {
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(upd.page)))
+                } catch (e: Exception) {
                 }
             }
         }

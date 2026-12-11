@@ -10,8 +10,8 @@ android {
         applicationId = "app.kliper"
         minSdk = 29
         targetSdk = 34
-        versionCode = 48
-        versionName = "1.37"
+        versionCode = 50
+        versionName = "1.39"
     }
     // Ключ подписи берётся только из секретов GitHub (KLIPER_KEYSTORE и пароли в окружении).
     // Если ключа нет (например, у тех, кто собирает свой форк), APK подписывается отладочным ключом.

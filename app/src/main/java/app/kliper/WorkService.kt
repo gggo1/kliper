@@ -67,7 +67,7 @@ class WorkService : Service() {
             "rate" -> runAi(p) { aiRate(p, p.rateTargets) }
             "montage" -> runAi(p, true) { montage(applicationContext, p) }
             "manga" -> runAi(p, true) { mangaBuild(applicationContext, p, AppState.manga) }
-            "topic" -> runAi(p, true) { topicBuild(applicationContext, p, AppState.topic) }
+            "topic" -> runAi(p, true, own = true, done = { AppState.topic.status }, track = { AppState.topic.job = it }) { topicBuild(applicationContext, p, AppState.topic) }
             "auto" -> runAuto(p)
             "edit" -> runAi(p, true) { exportTimeline(applicationContext, p) }
             "autoclip" -> runAi(p, true) {
@@ -125,19 +125,21 @@ class WorkService : Service() {
         }
     }
 
-    private fun runAi(p: Project, notify: Boolean = false, block: suspend () -> Unit) {
-        p.aiBusy = true
-        p.trJob = scope.launch {
+    // own = true: задача ведёт свой статус (как «Видео по теме») и не занимает общий флаг «ИИ занят».
+    private fun runAi(p: Project, notify: Boolean = false, own: Boolean = false, done: () -> String = { AppState.project.status }, track: ((Job) -> Unit)? = null, block: suspend () -> Unit) {
+        if (!own) p.aiBusy = true
+        val job = scope.launch {
             try {
                 block()
             } catch (e: Exception) {
                 AppLog.err("ИИ", e)
-                p.aiStatus = if (e is kotlinx.coroutines.CancellationException) "Остановлено." else "Ошибка ИИ: " + friendlyError(e)
+                if (!own) p.aiStatus = if (e is kotlinx.coroutines.CancellationException) "Остановлено." else "Ошибка ИИ: " + friendlyError(e)
             } finally {
-                p.aiBusy = false
-                finishOne(notify)
+                if (!own) p.aiBusy = false
+                finishOne(notify, done())
             }
         }
+        if (track != null) track(job) else p.trJob = job
     }
 
     private fun runQueue(p: Project) {
@@ -199,8 +201,8 @@ class WorkService : Service() {
         }
     }
 
-    private fun finishOne(done: Boolean) {
-        if (done) notifyDone(AppState.project.status)
+    private fun finishOne(done: Boolean, text: String = AppState.project.status) {
+        if (done) notifyDone(text)
         if (jobs.decrementAndGet() <= 0) {
             Handler(Looper.getMainLooper()).post {
                 ticker?.cancel()
@@ -216,6 +218,7 @@ class WorkService : Service() {
         val n = when {
             p.busy -> notif("Сохраняю клипы", p.status, p.progress)
             p.aiBusy -> notif("ИИ работает", p.aiStatus, p.trProgress)
+            AppState.topic.building -> notif("Видео по теме", AppState.topic.status, AppState.topic.progress)
             p.transcribing -> notif("Распознаю речь", "${(p.trProgress * 100).toInt()}%", p.trProgress)
             p.scanning -> notif("Ищу смены сцен", "${(p.scanProgress * 100).toInt()}%", p.scanProgress)
             AppState.auto.running -> notif("Автопилот стримов", AppState.auto.status, -1f)

@@ -43,7 +43,7 @@ fun checkGeminiKey(key: String): String {
 }
 
 // Озвучивает весь текст одним запросом. Время фраз потом находится по паузам в записи (scriptSegs).
-fun geminiSpeak(ctx: Context, key: String, voice: String, tone: Int, pace: Int, text: String): Spoken {
+fun geminiSpeak(ctx: Context, key: String, voice: String, tone: Int, pace: Int, text: String, maxWaitMs: Long = 240000L, onWait: (String) -> Unit = {}): Spoken {
     val toneTxt = listOf("clearly and naturally", "energetic and upbeat, like a TikTok storyteller", "dramatic and intriguing, with expressive pauses")[tone.coerceIn(0, 2)]
     val paceTxt = listOf("slowly", "at a natural pace", "quickly")[pace.coerceIn(0, 2)]
     val prompt = "Read the following in Russian, $toneTxt, speaking $paceTxt: $text"
@@ -60,9 +60,11 @@ fun geminiSpeak(ctx: Context, key: String, voice: String, tone: Int, pace: Int, 
         ).toString()
     var resp: ByteArray? = null
     var lastErr: Exception? = null
+    val stopAt = System.currentTimeMillis() + maxWaitMs
     for (model in MODELS) {
+        if (System.currentTimeMillis() >= stopAt) break
         var tries = 0
-        while (resp == null && tries < 3) {
+        while (resp == null && tries < 3 && System.currentTimeMillis() < stopAt) {
             try {
                 resp = httpBytes(
                     "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent", "POST", body,
@@ -72,6 +74,7 @@ fun geminiSpeak(ctx: Context, key: String, voice: String, tone: Int, pace: Int, 
                 lastErr = Exception(geminiError(e.code))
                 if (e.code == 429) {
                     tries++
+                    onWait("Gemini просит подождать: лимит запросов, повтор $tries из 3")
                     Thread.sleep(20000L)
                 } else {
                     break

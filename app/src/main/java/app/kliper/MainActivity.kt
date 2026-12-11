@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(applicationContext)
+        cleanupUpdates(applicationContext)
         CaptionStore.init(applicationContext)
         Lang.init(applicationContext)
         if (Build.VERSION.SDK_INT >= 33) {
