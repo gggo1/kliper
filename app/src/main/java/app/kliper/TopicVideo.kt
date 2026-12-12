@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,8 +58,10 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
 import java.net.HttpURLConnection
@@ -115,6 +119,8 @@ class TopicState {
     var error by mutableStateOf("")
     // Готовый ролик лежит во временной папке, пока пользователь его не посмотрит и не сохранит в галерею.
     var result by mutableStateOf<File?>(null)
+    // Черновик уже подгружен с диска (один раз за запуск).
+    var draftLoaded = false
 }
 
 private const val TOPIC_PROMPT = """Ты сценарист коротких вертикальных видео (TikTok, Reels, Shorts), которые озвучивает закадровый голос. По теме и длине составь сценарий из сцен. Правила: 1) число сцен: для 30 секунд 4 или 5, для 45 секунд 6, для 60 секунд 7 или 8; если тема про топ или список из N пунктов, делай по сцене на пункт плюс короткое вступление (всего не больше 10 сцен), текст на сцену тогда короче; 2) в каждой сцене say: текст озвучки по-русски, одно или два коротких предложения, 12-22 слова; весь текст вместе примерно 2,3 слова на секунду длины ролика; 3) первая сцена цепляет, последняя завершает мысль; 4) только достоверные факты: если не уверен в цифре или имени, не пиши их, говори общими словами; без эмодзи и без markdown; 5) в каждой сцене search: 2-4 слова ПО-АНГЛИЙСКИ, что показать на экране, чтобы такое видео нашлось на стоке: природа, города, предметы, действия, без названий брендов и без конкретных людей; 6) title: заголовок ролика до 50 символов; если тема про аниме, мангу, игры, фильмы или сериалы, в search НЕ пиши названия тайтлов и персонажей (на стоке их нет), а давай атмосферные образы по настроению: ночной город с неоном, цветущая сакура, грозовое небо, фэнтези-лес, японская улица под дождём, горы в тумане, космос; 7) work: если сцена про конкретное аниме, мангу или игру, название тайтла ЛАТИНИЦЕЙ (английское или ромадзи), иначе пустая строка; 8) music: один стиль фоновой музыки из calm, sad, tense, opening, epic, lofi, romantic, dark, comic, action, synthwave, piano, mystic. Ответ строго в формате JSON: {"title":"...","music":"calm","scenes":[{"say":"...","search":"...","work":""}]}"""
@@ -427,6 +433,104 @@ fun downloadTo(url: String, file: File, maxBytes: Long = 150L * 1024L * 1024L) {
 }
 
 // ---------- сборка: голос, ролики, субтитры, склейка, музыка
+// ---------- черновик и рабочая папка: работа не теряется при сбое или закрытии приложения
+private fun sha1Short(s: String): String =
+    MessageDigest.getInstance("SHA-1").digest(s.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }.take(16)
+
+private fun topicWorkDir(ctx: Context): File {
+    val d = File(ctx.filesDir, "topic_work")
+    d.mkdirs()
+    return d
+}
+
+private fun topicResultFile(ctx: Context): File = File(ctx.filesDir, "topic_result.mp4")
+
+// Старые куски сборки (дольше трёх суток) удаляются при запуске.
+fun cleanupTopicWork(ctx: Context) {
+    try {
+        val old = System.currentTimeMillis() - 3L * 24L * 60L * 60L * 1000L
+        File(ctx.filesDir, "topic_work").listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+    } catch (e: Exception) {
+    }
+}
+
+private fun draftJson(ts: TopicState): String {
+    val o = JSONObject()
+    o.put("topic", ts.topic)
+    o.put("lengthSec", ts.lengthSec)
+    o.put("voiceId", ts.voiceId)
+    o.put("geminiVoice", ts.geminiVoice)
+    o.put("music", ts.music)
+    o.put("stock", ts.stock)
+    o.put("animation", ts.animation)
+    o.put("covers", ts.covers)
+    o.put("blur", ts.blur)
+    o.put("title", ts.title)
+    o.put("musicStyle", ts.musicStyle)
+    val arr = JSONArray()
+    for (sc in ts.scenes) {
+        arr.put(JSONObject().put("say", sc.say).put("search", sc.search).put("work", sc.work).put("coverOff", sc.coverOff).put("own", sc.own?.toString() ?: ""))
+    }
+    o.put("scenes", arr)
+    return o.toString()
+}
+
+private fun loadTopicDraft(ctx: Context, ts: TopicState) {
+    if (ts.draftLoaded) return
+    ts.draftLoaded = true
+    if (ts.building || ts.topic.isNotEmpty() || ts.scenes.isNotEmpty()) return
+    val f = File(ctx.filesDir, "topic_draft.json")
+    if (!f.exists()) return
+    try {
+        val o = JSONObject(f.readText())
+        ts.topic = o.optString("topic", "")
+        ts.lengthSec = o.optInt("lengthSec", 45)
+        ts.voiceId = o.optString("voiceId", "irina")
+        ts.geminiVoice = o.optInt("geminiVoice", 0)
+        ts.music = o.optBoolean("music", true)
+        ts.stock = o.optString("stock", "pixabay")
+        ts.animation = o.optBoolean("animation", false)
+        ts.covers = o.optBoolean("covers", true)
+        ts.blur = o.optBoolean("blur", true)
+        ts.title = o.optString("title", "")
+        ts.musicStyle = o.optInt("musicStyle", -1)
+        val arr = o.optJSONArray("scenes")
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val so = arr.getJSONObject(i)
+                val sc = TopicScene(so.optString("say", ""), so.optString("search", ""), so.optString("work", ""))
+                sc.coverOff = so.optBoolean("coverOff", false)
+                val own = so.optString("own", "")
+                if (own.isNotEmpty()) sc.own = Uri.parse(own)
+                ts.scenes.add(sc)
+            }
+        }
+    } catch (e: Exception) {
+        AppLog.err("видео по теме", e)
+    }
+}
+
+// Готовый, но не сохранённый ролик лежит на диске: после перезапуска показываем его снова.
+private fun restoreTopicResult(ctx: Context, ts: TopicState) {
+    val f = topicResultFile(ctx)
+    if (ts.result == null && !ts.building && f.exists() && f.length() > 0L) {
+        ts.result = f
+        ts.status = "Найден несохранённый ролик. Посмотри его и сохрани в галерею."
+    }
+}
+
+// Скачивает во временный файл и переименовывает, чтобы оборванная загрузка не выглядела готовой.
+private fun cachedDownload(url: String, dest: File) {
+    if (dest.exists() && dest.length() > 0L) return
+    val part = File(dest.parentFile, dest.name + ".part")
+    part.delete()
+    downloadTo(url, part)
+    if (!part.renameTo(dest)) {
+        part.copyTo(dest, overwrite = true)
+        part.delete()
+    }
+}
+
 suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
     val scenes = ts.scenes.toList().filter { it.say.isNotBlank() }
     val tmp = ArrayList<File>()
@@ -437,7 +541,9 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
     ts.building = true
     ts.error = ""
     ts.result?.delete()
+    topicResultFile(ctx).delete()
     ts.result = null
+    val work = topicWorkDir(ctx)
     try {
         if (scenes.isEmpty()) throw Exception("Сначала напиши сценарий.")
         val stockKey = if (ts.stock == "pexels") p.pexelsKey else p.pixabayKey
@@ -458,13 +564,22 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
         val voiceMs = ArrayList<Long>()
         for ((i, sc) in scenes.withIndex()) {
             currentCoroutineContext().ensureActive()
-            say("Озвучиваю: сцена ${i + 1} из $n", 0.05f + 0.25f * i / n)
-            val r = speakScene(ctx, p, ts, i, n, sc.say) { m, f -> say(m, f) }
-            val f = File(ctx.cacheDir, "topic_voice_$i.wav")
-            r.file.copyTo(f, overwrite = true)
-            tmp.add(f)
-            voiceFiles.add(f)
-            voiceMs.add(r.ms)
+            val vKey = sha1Short(engine + "|" + (if (engine == "gemini") ts.geminiVoice.toString() else "") + "|" + sc.say)
+            val vf = File(work, "v_$vKey.wav")
+            val vm = File(work, "v_$vKey.ms")
+            val cachedMs = if (vf.exists() && vf.length() > 0L && vm.exists()) (vm.readText().trim().toLongOrNull() ?: 0L) else 0L
+            if (cachedMs > 0L) {
+                say("Озвучка сцены ${i + 1} из $n уже готова", 0.05f + 0.25f * i / n)
+                voiceFiles.add(vf)
+                voiceMs.add(cachedMs)
+            } else {
+                say("Озвучиваю: сцена ${i + 1} из $n", 0.05f + 0.25f * i / n)
+                val r = speakScene(ctx, p, ts, i, n, sc.say) { m, f -> say(m, f) }
+                r.file.copyTo(vf, overwrite = true)
+                vm.writeText(r.ms.toString())
+                voiceFiles.add(vf)
+                voiceMs.add(r.ms)
+            }
         }
         // 2) ролики и 3) отрисовка кусков с субтитрами вашим стилем
         val used = HashSet<Long>()
@@ -487,23 +602,30 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
                 }
                 if (coverUrl.isNotBlank()) {
                     say("Беру обложку: сцена ${i + 1} из $n", 0.3f + 0.1f * i / n)
-                    val cf = File(ctx.cacheDir, "topic_cover_$i.jpg")
-                    withContext(Dispatchers.IO) { downloadTo(coverUrl, cf) }
-                    tmp.add(cf)
+                    val cf = File(work, "c_" + sha1Short(coverUrl) + ".jpg")
+                    withContext(Dispatchers.IO) { cachedDownload(coverUrl, cf) }
                     srcUri = Uri.fromFile(cf)
                     isImage = true
                 } else {
                     say("Подбираю видео: сцена ${i + 1} из $n", 0.3f + 0.1f * i / n)
                     var pick: StockPick? = sc.cands.getOrNull(sc.candIdx)
+                    val pickFile = File(work, "pick_" + sha1Short(ts.stock + "|" + i + "|" + sc.search + "|" + sc.say) + ".txt")
+                    if (pick == null && pickFile.exists()) {
+                        val parts3 = pickFile.readText().split("|", limit = 3)
+                        val pid = parts3.getOrNull(0)?.toLongOrNull()
+                        val pdur = parts3.getOrNull(1)?.toLongOrNull()
+                        val purl = parts3.getOrNull(2)?.trim() ?: ""
+                        if (pid != null && pdur != null && purl.isNotEmpty()) pick = StockPick(pid, purl, pdur)
+                    }
                     if (pick == null) {
                         val query = sc.search.ifBlank { ts.topic.ifBlank { "nature" } }
                         pick = withContext(Dispatchers.IO) { stockPick(ts.stock, stockKey, query, need, used, p.quality, ts.animation) }
                         if (pick == null) pick = withContext(Dispatchers.IO) { stockPick(ts.stock, stockKey, "nature landscape", need, used, p.quality, ts.animation) }
+                        if (pick != null) pickFile.writeText(pick.id.toString() + "|" + pick.durMs + "|" + pick.url)
                     }
                     val pk = pick ?: throw Exception("Не нашёл видео для сцены ${i + 1}. Измени слова для поиска.")
-                    val src = File(ctx.cacheDir, "topic_src_$i.mp4")
-                    withContext(Dispatchers.IO) { downloadTo(pk.url, src) }
-                    tmp.add(src)
+                    val src = File(work, "s_" + sha1Short(pk.url) + ".mp4")
+                    withContext(Dispatchers.IO) { cachedDownload(pk.url, src) }
                     srcUri = Uri.fromFile(src)
                 }
             }
@@ -589,12 +711,13 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
             encodeAac(mixAudio(Wav(combined, 1, rate), music, totalMs))
         }
         say("Склеиваю ролик…", 0.96f)
-        val out = File(ctx.cacheDir, "topic.mp4")
+        val out = topicResultFile(ctx)
         tmp.add(out)
         withContext(Dispatchers.IO) { muxFiles(parts, out, aac, partMs.map { it * 1000L }) }
         // в галерею не сохраняем: сначала пользователь смотрит ролик на вкладке «Видео»
         tmp.remove(out)
         ts.result = out
+        work.deleteRecursively()
         say("Ролик готов за ${(System.currentTimeMillis() - started) / 1000} с. Открой вкладку «Видео», посмотри его и сохрани в галерею.", 1f)
         p.status = ts.status
     } catch (e: CancellationException) {
@@ -658,6 +781,20 @@ fun TopicCard(p: Project) {
     val ctx = LocalContext.current
     val ts = AppState.topic
     val busy = ts.building || AppState.manga.working
+    LaunchedEffect(Unit) {
+        loadTopicDraft(ctx, ts)
+        restoreTopicResult(ctx, ts)
+        snapshotFlow { draftJson(ts) }.collect { text ->
+            if (!ts.building) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        File(ctx.filesDir, "topic_draft.json").writeText(text)
+                    } catch (e: Exception) {
+                    }
+                }
+            }
+        }
+    }
     var pendingScene by remember { mutableIntStateOf(-1) }
     val pickOne = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -909,7 +1046,7 @@ private fun TopicResult(ts: TopicState, file: File) {
         modifier = Modifier.fillMaxWidth().height(420.dp).clip(RoundedCornerShape(14.dp))
     )
     Spacer(Modifier.height(6.dp))
-    Text("Ролик пока не сохранён. Посмотри его и нажми «Сохранить в галерею». Если выйти из приложения раньше, ролик придётся собрать заново.", color = Mu, fontSize = 12.sp)
+    Text("Ролик пока не сохранён. Он останется здесь, даже если закрыть приложение, пока ты не сохранишь его в галерею или не нажмёшь «Не сохранять».", color = Mu, fontSize = 12.sp)
     if (msg.isNotEmpty()) {
         Spacer(Modifier.height(6.dp))
         Text(msg, color = Err, fontSize = 13.sp)

@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         AppLog.init(applicationContext)
         cleanupUpdates(applicationContext)
+        cleanupTopicWork(applicationContext)
         CaptionStore.init(applicationContext)
         Lang.init(applicationContext)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
 fun App() {
     val project = AppState.project
     val appCtx = LocalContext.current
+    var wizard by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         loadPrefs(appCtx, project)
         if (project.groqKey.isEmpty()) project.groqKey = getKey(appCtx)
@@ -142,6 +144,7 @@ fun App() {
         if (project.pexelsKey.isEmpty()) project.pexelsKey = getPexelsKey(appCtx)
         if (project.pixabayKey.isEmpty()) project.pixabayKey = getPixabayKey(appCtx)
         if (project.dict.isEmpty()) project.dict = loadDict(appCtx)
+        if (!project.showHelp && project.groqKey.isBlank() && !appCtx.getSharedPreferences("kliper", 0).getBoolean("wizardDone", false)) wizard = true
     }
     LaunchedEffect(project.clipSec, project.cropFill, project.smart, project.burnSubs, project.partLabel, project.style, project.asrMode, project.montageSec, project.montageMode, project.packAudio, project.quality, Theme.mode, project.autoCorrect, project.autoUnderstand, project.kind, project.mainOnly, project.layout, project.fxKaraoke, project.fxPop, project.fxZoom, project.fxBar, project.fxTitle, project.fxBlur, project.fxSat, project.fxSatStyle, project.fxSatSize, project.subLagMs, project.safeMode, project.csFill, project.csStroke, project.csBgOn, project.csBgColor, project.csSize, project.csPos, project.acCount, project.acMin) {
         savePrefs(appCtx, project)
@@ -153,6 +156,7 @@ fun App() {
             ""
         }
     }
+    LaunchedEffect(Unit) { autoCheckUpdate(appCtx, ver) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val names = listOf("Видео", "Текст", "Стиль", "Клипы", "Манга", "Архив")
     Column(
@@ -181,6 +185,8 @@ fun App() {
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+        UpdateBanner()
+        TasksBar(project)
         AnimatedContent(
             targetState = tab,
             modifier = Modifier.weight(1f).widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 20.dp),
@@ -220,6 +226,11 @@ fun App() {
     if (project.showHelp) HelpDialog {
         project.showHelp = false
         appCtx.getSharedPreferences("kliper", 0).edit().putBoolean("seenHelp", true).apply()
+        if (project.groqKey.isBlank() && !appCtx.getSharedPreferences("kliper", 0).getBoolean("wizardDone", false)) wizard = true
+    }
+    if (wizard) KeyWizard(project) {
+        wizard = false
+        appCtx.getSharedPreferences("kliper", 0).edit().putBoolean("wizardDone", true).apply()
     }
 }
 
@@ -516,6 +527,10 @@ fun SettingsDialog(p: Project, onClose: () -> Unit) {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    KeyActions(GROQ_KEYS_URL) {
+                        p.groqKey = it
+                        setKey(ctx, it)
+                    }
                     Spacer(Modifier.height(14.dp))
                     Text("Ключ Gemini (по желанию)", color = Tx, fontSize = 15.sp)
                     Text("Нужен для живой озвучки манги. Бесплатный: на aistudio.google.com/apikey, карта не нужна. В некоторых странах нужен VPN.", color = Mu, fontSize = 12.sp)
@@ -530,6 +545,10 @@ fun SettingsDialog(p: Project, onClose: () -> Unit) {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    KeyActions(GEMINI_KEYS_URL) {
+                        p.geminiKey = it
+                        setGeminiKey(ctx, it)
+                    }
                     Spacer(Modifier.height(14.dp))
                     Text("Ключ Pixabay (для видео по теме)", color = Tx, fontSize = 15.sp)
                     Text("Бесплатный: зарегистрируйся на pixabay.com, ключ показан на странице pixabay.com/api/docs. Карта не нужна.", color = Mu, fontSize = 12.sp)
@@ -544,6 +563,10 @@ fun SettingsDialog(p: Project, onClose: () -> Unit) {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    KeyActions(PIXABAY_KEYS_URL) {
+                        p.pixabayKey = it
+                        setPixabayKey(ctx, it)
+                    }
                     Spacer(Modifier.height(14.dp))
                     Text("Ключ Pexels (по желанию)", color = Tx, fontSize = 15.sp)
                     Text("Pexels сейчас не выдаёт новые ключи. Нужен, только если ключ уже есть.", color = Mu, fontSize = 12.sp)
@@ -558,6 +581,10 @@ fun SettingsDialog(p: Project, onClose: () -> Unit) {
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    KeyActions("") {
+                        p.pexelsKey = it
+                        setPexelsKey(ctx, it)
+                    }
                     Spacer(Modifier.height(14.dp))
                     Text("Режим распознавания", color = Tx, fontSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
@@ -594,6 +621,8 @@ fun SettingsDialog(p: Project, onClose: () -> Unit) {
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+                Spacer(Modifier.height(12.dp))
+                BackupCard(p)
                 Spacer(Modifier.height(12.dp))
                 CardBox {
                     Label("ОФОРМЛЕНИЕ")

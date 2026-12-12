@@ -5,10 +5,14 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
@@ -184,5 +188,98 @@ fun cleanupUpdates(ctx: Context) {
     try {
         File(ctx.cacheDir, "updates").deleteRecursively()
     } catch (e: Exception) {
+    }
+}
+
+// ---------- общее состояние обновления: им пользуются кнопка в «О приложении» и плашка сверху
+object UpdateState {
+    var info by mutableStateOf<UpdateInfo?>(null)
+    var msg by mutableStateOf("")
+    var checking by mutableStateOf(false)
+    var loading by mutableStateOf(false)
+    var failed by mutableStateOf(false)
+    // плашка скрыта до следующего запуска
+    var hidden by mutableStateOf(false)
+}
+
+fun updateVersion(ctx: Context): String = try {
+    ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
+} catch (e: Exception) {
+    ""
+}
+
+fun startUpdateCheck(ver: String) {
+    if (UpdateState.checking || UpdateState.loading) return
+    UpdateState.checking = true
+    UpdateState.msg = ""
+    UpdateState.info = null
+    UpdateState.failed = false
+    UpdateState.hidden = false
+    AppState.io.launch {
+        val r = checkUpdate(ver)
+        UpdateState.msg = r.msg
+        UpdateState.info = r.info
+        UpdateState.checking = false
+    }
+}
+
+fun startUpdateInstall(ctx: Context) {
+    val info = UpdateState.info ?: return
+    if (UpdateState.loading || info.apkUrl.isEmpty()) return
+    val app = ctx.applicationContext
+    if (!canInstallPackages(app)) {
+        UpdateState.failed = false
+        UpdateState.msg = "Разреши Клиперу устанавливать приложения: включи переключатель на открывшемся экране, вернись и нажми кнопку ещё раз."
+        openInstallSettings(app)
+        return
+    }
+    UpdateState.loading = true
+    UpdateState.failed = false
+    UpdateState.msg = "Скачиваю обновление…"
+    AppState.io.launch {
+        try {
+            val f = downloadUpdate(app, info) { d, t ->
+                UpdateState.msg = if (t > 0L) "Скачиваю: ${d / 1048576L} из ${t / 1048576L} МБ" else "Скачиваю обновление…"
+            }
+            val bad = verifyUpdate(app, f)
+            if (bad != null) {
+                f.delete()
+                UpdateState.failed = true
+                UpdateState.msg = bad
+            } else if (withContext(Dispatchers.Main) { startInstall(app, f) }) {
+                UpdateState.msg = "Готово. Подтверди установку в окне Android."
+            } else {
+                UpdateState.failed = true
+                UpdateState.msg = "Не удалось открыть установщик Android."
+            }
+        } catch (e: Exception) {
+            AppLog.err("обновление", e)
+            UpdateState.failed = true
+            UpdateState.msg = "Не удалось скачать обновление: " + friendlyError(e)
+        }
+        UpdateState.loading = false
+    }
+}
+
+fun autoUpdateEnabled(ctx: Context): Boolean = ctx.getSharedPreferences("kliper", 0).getBoolean("autoUpd", true)
+
+fun setAutoUpdate(ctx: Context, v: Boolean) {
+    ctx.getSharedPreferences("kliper", 0).edit().putBoolean("autoUpd", v).apply()
+}
+
+// Раз в сутки при запуске смотрит, не вышла ли новая версия. Тихо: без связи или без новой версии ничего не показывает.
+fun autoCheckUpdate(ctx: Context, ver: String) {
+    if (!autoUpdateEnabled(ctx)) return
+    val sp = ctx.getSharedPreferences("kliper", 0)
+    val now = System.currentTimeMillis()
+    if (now - sp.getLong("updLast", 0L) < 24L * 60L * 60L * 1000L) return
+    sp.edit().putLong("updLast", now).apply()
+    AppState.io.launch {
+        val r = checkUpdate(ver)
+        if (r.info != null && !UpdateState.loading) {
+            UpdateState.info = r.info
+            UpdateState.msg = r.msg
+            UpdateState.hidden = false
+        }
     }
 }
