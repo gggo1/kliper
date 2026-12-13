@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,10 +69,12 @@ fun TasksBar(p: Project) {
         if (open) {
             for (t in tasks) {
                 Spacer(Modifier.height(8.dp))
+                val eta = key(t.title) { etaText(t.progress) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(t.title, color = Tx, fontSize = 13.sp)
                         if (t.status.isNotEmpty()) Text(t.status, color = Mu, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (eta.isNotEmpty()) Text(eta, color = Mu, fontSize = 12.sp)
                     }
                     val stop = t.stop
                     if (stop != null) {

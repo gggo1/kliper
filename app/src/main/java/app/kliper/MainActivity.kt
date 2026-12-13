@@ -478,8 +478,10 @@ fun Reveal(i: Int, content: @Composable () -> Unit) {
 @Composable
 fun ScanStatus(p: Project) {
     val anim by animateFloatAsState(p.scanProgress, animationSpec = tween(300), label = "scan")
+    val eta = etaText(if (p.scanning) p.scanProgress else 0f)
     if (p.scanning) {
         Text("Анализ сцен: ${(p.scanProgress * 100).toInt()}%", color = Mu, fontSize = 12.sp)
+        if (eta.isNotEmpty()) Text(eta, color = Mu, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         LinearProgressIndicator(
             progress = { anim },
@@ -874,6 +876,11 @@ fun TextScreen(p: Project) {
                             modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(9.dp)),
                             color = Ac, trackColor = S2
                         )
+                        val eta = etaText(p.trProgress)
+                        if (eta.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(eta, color = Mu, fontSize = 12.sp)
+                        }
                         Spacer(Modifier.height(6.dp))
                         Text("Экран можно выключить, прогресс виден в уведомлении.", color = Mu, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
@@ -1325,6 +1332,8 @@ fun ClipsScreen(p: Project) {
                     color = Ac2,
                     trackColor = S1
                 )
+                val eta = etaText(p.progress)
+                if (eta.isNotEmpty()) Text(eta, color = Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
             if (p.status.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))

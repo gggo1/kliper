@@ -486,10 +486,39 @@ suspend fun speakerTrack(ctx: Context, uri: Uri, fromMs: Long, toMs: Long): List
             val hi = minOf(filled.size - 1, i + 2)
             smooth[i] = median(filled.slice(lo..hi))
         }
-        return times.indices.map { Pair((times[it] - fromMs) * 1000L, smooth[it]) }
+        val calm = steady(times, smooth)
+        return times.indices.map { Pair((times[it] - fromMs) * 1000L, calm[it]) }
     } finally {
         sm.close()
     }
+}
+
+// Кадр не дёргается из-за шума детектора лиц: мелкие смещения игнорируются, большие отрабатываются плавно, с ограничением скорости.
+private fun steady(times: List<Long>, xs: FloatArray): FloatArray {
+    val out = FloatArray(xs.size)
+    if (xs.isEmpty()) return out
+    var pos = xs[0]
+    var moving = false
+    out[0] = pos
+    for (i in 1 until xs.size) {
+        val dt = (times[i] - times[i - 1]).coerceAtLeast(1L) / 1000f
+        val d = xs[i] - pos
+        if (!moving && Math.abs(d) > 0.07f) moving = true
+        if (moving) {
+            val maxStep = 0.4f * dt
+            pos += d.coerceIn(-maxStep, maxStep)
+            if (Math.abs(xs[i] - pos) < 0.02f) moving = false
+        }
+        out[i] = pos
+    }
+    // Лёгкое сглаживание, чтобы скорость менялась без рывков.
+    val soft = FloatArray(out.size)
+    for (i in out.indices) {
+        val a = out[maxOf(0, i - 1)]
+        val c = out[minOf(out.size - 1, i + 1)]
+        soft[i] = (a + 2f * out[i] + c) / 4f
+    }
+    return soft
 }
 
 // Насколько меняется картинка в области рта между двумя кадрами.

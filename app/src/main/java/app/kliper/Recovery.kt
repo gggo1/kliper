@@ -81,7 +81,8 @@ fun logLastExit(ctx: Context) {
                 else -> "код причины " + e.reason
             }
             val d = e.description ?: ""
-            AppLog.info("прошлый запуск", "закрыт: " + why + (if (d.isNotEmpty()) " (" + d + ")" else "") + ", занимал " + (e.rss / 1024L) + " МБ")
+            val at = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(e.timestamp))
+            AppLog.info("прошлый запуск", "закрыт в " + at + ": " + why + (if (d.isNotEmpty()) " (" + d + ")" else "") + ", занимал " + (e.rss / 1024L) + " МБ")
         }
         if (newest != last) sp.edit().putLong("lastExitTs", newest).apply()
     } catch (e: Throwable) {

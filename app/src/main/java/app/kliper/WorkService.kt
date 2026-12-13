@@ -235,7 +235,11 @@ class WorkService : Service() {
         PendingIntent.FLAG_IMMUTABLE
     )
 
-    private fun notif(title: String, text: String, progress: Float): Notification {
+    private val etas = HashMap<String, EtaCalc>()
+
+    private fun notif(title: String, text0: String, progress: Float): Notification {
+        val eta = if (progress in 0f..1f) etas.getOrPut(title) { EtaCalc() }.update(progress, System.currentTimeMillis()) else ""
+        val text = if (eta.isNotEmpty()) text0 + " · " + eta else text0
         val b = NotificationCompat.Builder(this, "work")
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(tr(title))

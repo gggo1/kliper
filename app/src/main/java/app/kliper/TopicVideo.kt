@@ -1008,6 +1008,8 @@ fun TopicCard(p: Project) {
                 color = Ac2,
                 trackColor = S1
             )
+            val eta = etaText(ts.progress)
+            if (eta.isNotEmpty()) Text(eta, color = Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(8.dp))
             Secondary("Остановить") { ts.job?.cancel() }
         }

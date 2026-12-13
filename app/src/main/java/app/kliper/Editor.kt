@@ -138,6 +138,9 @@ private fun Tool(glyph: String, label: String, active: Boolean = false, onClick:
     }
 }
 
+// Ограничивает число без исключения, даже если границы перепутались.
+private fun Long.clampSafe(lo: Long, hi: Long): Long = if (hi < lo) lo else if (this < lo) lo else if (this > hi) hi else this
+
 @Composable
 fun EditorDialog(p: Project, onClose: () -> Unit) {
     val ctx = LocalContext.current
@@ -148,6 +151,14 @@ fun EditorDialog(p: Project, onClose: () -> Unit) {
     var panel by remember { mutableIntStateOf(0) }
     var trimLo by remember { mutableLongStateOf(0L) }
     var trimHi by remember { mutableLongStateOf(0L) }
+    // Границы обрезки считаются для выбранного куска. Если выбрать другой, пока панель открыта, пересчитываем.
+    LaunchedEffect(sel) {
+        val cur = segs.getOrNull(sel)
+        if (panel == 2 && cur != null) {
+            trimLo = (cur.start - 20000L).coerceAtLeast(0L)
+            trimHi = maxOf(minOf(cur.end + 20000L, maxOf(p.durMs, cur.end)), trimLo + 2000L)
+        }
+    }
     var fxFor by remember { mutableStateOf<EditSeg?>(null) }
     var musicOpen by remember { mutableStateOf(false) }
     var playing by remember { mutableStateOf(false) }
@@ -449,13 +460,13 @@ fun EditorDialog(p: Project, onClose: () -> Unit) {
                         Text("Начало", color = Tx, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                         Slider(
                             value = (s.start / 1000f).coerceIn(trimLo / 1000f, trimHi / 1000f),
-                            onValueChange = { v -> s.start = (v * 1000f).toLong().coerceIn(trimLo, s.end - 1000L) },
+                            onValueChange = { v -> s.start = (v * 1000f).toLong().clampSafe(trimLo, s.end - 1000L) },
                             valueRange = (trimLo / 1000f)..(trimHi / 1000f)
                         )
                         Text("Конец", color = Tx, fontSize = 13.sp)
                         Slider(
                             value = (s.end / 1000f).coerceIn(trimLo / 1000f, trimHi / 1000f),
-                            onValueChange = { v -> s.end = (v * 1000f).toLong().coerceIn(s.start + 1000L, trimHi) },
+                            onValueChange = { v -> s.end = (v * 1000f).toLong().clampSafe(s.start + 1000L, trimHi) },
                             valueRange = (trimLo / 1000f)..(trimHi / 1000f)
                         )
                         ChipRow {
@@ -555,6 +566,8 @@ fun EditorDialog(p: Project, onClose: () -> Unit) {
                     color = Ac2,
                     trackColor = S1
                 )
+                val eta = etaText(p.trProgress)
+                if (eta.isNotEmpty()) Text(eta, color = Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
             if (p.aiStatus.isNotEmpty()) Text(p.aiStatus, color = if (p.aiStatus.startsWith("Ошибка")) Err else Ac2, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         }

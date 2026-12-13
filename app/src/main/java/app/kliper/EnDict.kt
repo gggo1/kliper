@@ -868,4 +868,7 @@ private fun en6(m: HashMap<String, String>) {
     m["Раз в сутки приложение смотрит список релизов на GitHub. Выключи, если не хочешь, чтобы оно обращалось к сети само."] = "Once a day the app looks at the release list on GitHub. Turn it off if you do not want it to use the network on its own."
     m["Продолжаю с {0}, загружаю модель…"] = "Resuming from {0}, loading the model…"
     m["Если приложение закрылось на длинном видео, открой его снова: видео вернётся само, а «Распознать на телефоне» продолжит с того места, где остановилось. Для фильма на час и больше распознавание через Groq обычно намного быстрее."] = "If the app closed on a long video, open it again: the video comes back by itself, and “Recognize on the phone” continues from where it stopped. For a film of an hour or more, recognition through Groq is usually much faster."
+    m["осталось около {0}"] = "about {0} left"
+    m["меньше минуты"] = "less than a minute"
+    m["На Xiaomi смахивание приложения из списка недавних закрывает его вместе с задачей. Чтобы так не было, закрепи Клипер в списке недавних (замок на карточке) и поставь для него экономию батареи «Без ограничений»."] = "On Xiaomi, swiping the app away from the recents list closes it together with its task. To prevent that, lock Kliper in the recents list (the padlock on its card) and set its battery saver to “No restrictions”."
 }
