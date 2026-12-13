@@ -118,15 +118,63 @@ suspend fun decodeAudio(ctx: Context, uri: Uri, chunkSec: Int, onChunk: suspend 
     }
 }
 
+// Промежуточный результат распознавания на телефоне. Первая строка «#N»: сколько секунд готово, дальше фразы.
+// Если приложение закрылось на длинном видео, следующий запуск продолжает с этого места.
+private fun partFile(ctx: Context, uri: Uri, durMs: Long): File =
+    File(ctx.filesDir, "trpart_${uri.toString().hashCode()}_$durMs.txt")
+
+private fun savePart(f: File, doneSec: Int, segs: List<Seg>) {
+    try {
+        val sb = StringBuilder()
+        sb.append("#").append(doneSec).append("\n")
+        for (x in segs) sb.append(x.startMs).append("|").append(x.endMs).append("|").append(x.text.replace("\n", " ")).append("\n")
+        val tmp = File(f.path + ".tmp")
+        tmp.writeText(sb.toString())
+        tmp.renameTo(f)
+    } catch (e: Exception) {
+    }
+}
+
+private fun loadPart(f: File): Pair<Int, List<Seg>>? {
+    try {
+        if (!f.exists()) return null
+        val lines = f.readLines()
+        val head = lines.firstOrNull() ?: return null
+        if (!head.startsWith("#")) return null
+        val sec = head.substring(1).toIntOrNull() ?: return null
+        val out = ArrayList<Seg>()
+        for (l in lines.drop(1)) {
+            val parts = l.split("|", limit = 3)
+            if (parts.size < 3) continue
+            val a = parts[0].toLongOrNull() ?: continue
+            val b = parts[1].toLongOrNull() ?: continue
+            out.add(Seg(a, b, parts[2]))
+        }
+        return Pair(sec, out)
+    } catch (e: Exception) {
+        return null
+    }
+}
+
 suspend fun transcribe(ctx: Context, p: Project, uri: Uri) {
     val model = File(ctx.filesDir, "model.bin")
+    val part = partFile(ctx, uri, p.durMs)
+    val saved = loadPart(part)
+    var resumeSec = 0
     p.segs.clear()
-    p.trProgress = 0f
-    p.trStatus = "Загружаю модель…"
+    if (saved != null && saved.first > 0) {
+        resumeSec = saved.first
+        p.segs.addAll(saved.second)
+    }
+    p.trProgress = if (resumeSec > 0 && p.durMs > 0L) (resumeSec * 1000f / p.durMs).coerceIn(0f, 1f) else 0f
+    p.trStatus = if (resumeSec > 0) "Продолжаю с ${fmt(resumeSec * 1000L)}, загружаю модель…" else "Загружаю модель…"
+    AppLog.info("распознавание", "на телефоне: " + p.name + ", " + fmt(p.durMs) + ", с " + resumeSec + " с, модель " + (model.length() / 1048576L) + " МБ, " + memLine(ctx))
     val w = WhisperContext.createContextFromFile(model.absolutePath)
     try {
         val totalSec = p.durMs / 1000f
+        var chunkNo = 0
         decodeAudio(ctx, uri, 60) { chunk, startSec ->
+            if (startSec + 0.5f < resumeSec) return@decodeAudio
             p.trStatus = "Распознаю: ${fmt((startSec * 1000).toLong())} из ${fmt(p.durMs)}"
             val text = w.transcribeData(chunk, true)
             val offMs = (startSec * 1000).toLong()
@@ -137,10 +185,16 @@ suspend fun transcribe(ctx: Context, p: Project, uri: Uri) {
                 if (t.isEmpty() || BAD.any { t.contains(it) }) continue
                 p.segs.add(Seg(offMs + toMs(g[1], g[2], g[3], g[4]), offMs + toMs(g[5], g[6], g[7], g[8]), t))
             }
-            p.trProgress = ((startSec + chunk.size / 16000f) / totalSec).coerceIn(0f, 1f)
+            val doneSec = startSec + chunk.size / 16000f
+            p.trProgress = (doneSec / totalSec).coerceIn(0f, 1f)
+            savePart(part, doneSec.toInt(), p.segs.toList())
+            chunkNo++
+            if (chunkNo % 5 == 0) AppLog.info("распознавание", "готово " + fmt((doneSec * 1000).toLong()) + " из " + fmt(p.durMs) + ", " + memLine(ctx))
         }
         saveTranscript(ctx, p, uri)
+        part.delete()
         p.trStatus = "Готово: фраз ${p.segs.size}"
+        AppLog.info("распознавание", "на телефоне готово: фраз " + p.segs.size)
     } finally {
         withContext(NonCancellable) { w.release() }
     }
@@ -268,6 +322,7 @@ fun importModel(ctx: Context, p: Project, uri: Uri) {
                 p.modelStatus = "Файл слишком маленький, это не модель Whisper."
             } else {
                 tmp.renameTo(File(app.filesDir, "model.bin"))
+                clearPartials(app)
                 p.modelReady = true
                 p.modelStatus = "Модель готова."
             }

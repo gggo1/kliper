@@ -114,6 +114,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         AppLog.init(applicationContext)
+        logLastExit(applicationContext)
+        cleanupPartials(applicationContext)
         cleanupUpdates(applicationContext)
         cleanupTopicWork(applicationContext)
         CaptionStore.init(applicationContext)
@@ -145,6 +147,11 @@ fun App() {
         if (project.pixabayKey.isEmpty()) project.pixabayKey = getPixabayKey(appCtx)
         if (project.dict.isEmpty()) project.dict = loadDict(appCtx)
         if (!project.showHelp && project.groqKey.isBlank() && !appCtx.getSharedPreferences("kliper", 0).getBoolean("wizardDone", false)) wizard = true
+        try {
+            restoreLastVideo(appCtx, project)
+        } catch (e: Exception) {
+            AppLog.err("запуск", e)
+        }
     }
     LaunchedEffect(project.clipSec, project.cropFill, project.smart, project.burnSubs, project.partLabel, project.style, project.asrMode, project.montageSec, project.montageMode, project.packAudio, project.quality, Theme.mode, project.autoCorrect, project.autoUnderstand, project.kind, project.mainOnly, project.layout, project.fxKaraoke, project.fxPop, project.fxZoom, project.fxBar, project.fxTitle, project.fxBlur, project.fxSat, project.fxSatStyle, project.fxSatSize, project.subLagMs, project.safeMode, project.csFill, project.csStroke, project.csBgOn, project.csBgColor, project.csSize, project.csPos, project.acCount, project.acMin) {
         savePrefs(appCtx, project)
@@ -785,6 +792,7 @@ fun VideoScreen(p: Project, next: () -> Unit) {
             }
             p.uri = uri
             p.name = uri.lastPathSegment ?: "видео"
+            saveLastVideo(ctx, uri, p.name)
             p.durMs = readDuration(ctx, uri)
             p.status = ""
             loadTranscript(ctx, p, uri)

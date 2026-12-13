@@ -866,4 +866,6 @@ private fun en6(m: HashMap<String, String>) {
     m["Не удалось скачать обновление:"] = "Could not download the update:"
     m["Проверять обновления при запуске"] = "Check for updates on launch"
     m["Раз в сутки приложение смотрит список релизов на GitHub. Выключи, если не хочешь, чтобы оно обращалось к сети само."] = "Once a day the app looks at the release list on GitHub. Turn it off if you do not want it to use the network on its own."
+    m["Продолжаю с {0}, загружаю модель…"] = "Resuming from {0}, loading the model…"
+    m["Если приложение закрылось на длинном видео, открой его снова: видео вернётся само, а «Распознать на телефоне» продолжит с того места, где остановилось. Для фильма на час и больше распознавание через Groq обычно намного быстрее."] = "If the app closed on a long video, open it again: the video comes back by itself, and “Recognize on the phone” continues from where it stopped. For a film of an hour or more, recognition through Groq is usually much faster."
 }

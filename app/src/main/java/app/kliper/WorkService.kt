@@ -117,6 +117,7 @@ class WorkService : Service() {
             try {
                 transcribe(applicationContext, p, u)
             } catch (e: Exception) {
+                AppLog.err("распознавание", e)
                 p.trStatus = "Ошибка распознавания: ${e.message}"
             } finally {
                 p.transcribing = false

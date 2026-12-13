@@ -333,6 +333,7 @@ suspend fun cloudTranscribe(ctx: Context, p: Project, uri: Uri) {
     p.trProgress = 0f
     val totalSec = p.durMs / 1000f
     p.aiStatus = "Распознаю через ИИ: ${fmt(0L)} из ${fmt(p.durMs)}"
+    AppLog.info("распознавание", "через ИИ: " + p.name + ", " + fmt(p.durMs) + ", " + memLine(ctx))
     // Куски по 120 с уходят на распознавание параллельно (до 3 сразу), пока декодируется следующий.
     val gate = Semaphore(3)
     val finished = AtomicInteger(0)
@@ -375,6 +376,7 @@ suspend fun cloudTranscribe(ctx: Context, p: Project, uri: Uri) {
                         }
                     }
                     val n = finished.incrementAndGet()
+                    if (n % 5 == 0) AppLog.info("распознавание", "через ИИ готово кусков: " + n)
                     p.aiStatus = "Распознаю через ИИ: ${fmt(minOf(n * 120_000L, p.durMs))} из ${fmt(p.durMs)}"
                     p.trProgress = (n * 120f / totalSec).coerceIn(0f, 0.6f)
                     Pair(r1, r2)
