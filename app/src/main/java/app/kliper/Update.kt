@@ -60,7 +60,7 @@ fun checkUpdate(local: String): UpdateResult {
         }
         if (bestIdx < 0) return UpdateResult("Релизов пока нет.")
         val shown = bestTag.trimStart('v', 'V')
-        if (isNewerVersion(local, bestTag)) return UpdateResult("У тебя версия $local, она новее опубликованной ($shown).")
+        if (isNewerVersion(local, bestTag)) return UpdateResult("У тебя версия $local, она новее опубликованной ($shown). Релиз появится, когда в публичном репозитории будет тег с этой версией.")
         if (!isNewerVersion(bestTag, local)) return UpdateResult("У тебя последняя версия: $local.")
         val rel = arr.getJSONObject(bestIdx)
         val page = rel.optString("html_url", "").ifEmpty { REPO_URL + "/releases" }

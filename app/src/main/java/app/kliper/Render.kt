@@ -96,7 +96,7 @@ private fun trackOf(ex: MediaExtractor, prefix: String): Int {
 
 // durationsUs: точная длина каждого куска; если не задана, берём из файла.
 // extra: готовая звуковая дорожка вместо звука из кусков.
-fun muxFiles(files: List<File>, out: File, extra: EncAudio?, durationsUs: List<Long>?) {
+fun muxFiles(files: List<File>, out: File, extra: EncAudio?, durationsUs: List<Long>?, strictDur: Boolean = false) {
     out.delete()
     val e0 = MediaExtractor()
     e0.setDataSource(files[0].absolutePath)
@@ -175,7 +175,9 @@ fun muxFiles(files: List<File>, out: File, extra: EncAudio?, durationsUs: List<L
                 val a = copy(f, "audio/", aTrack, aOff)
                 if (a[0] >= 0) aLast = a[0]
             }
-            offset += maxOf(durationsUs?.getOrNull(idx) ?: 0L, v[1])
+            // strictDur: куски стоят ровно по заданной длине, чтобы склейки не уходили от ритма музыки
+            val planned = durationsUs?.getOrNull(idx)
+            offset += if (strictDur && planned != null) planned else maxOf(planned ?: 0L, v[1])
         }
         if (extra != null && aTrack >= 0) {
             val ab = ByteBuffer.allocate(65536)

@@ -165,7 +165,7 @@ fun App() {
     }
     LaunchedEffect(Unit) { autoCheckUpdate(appCtx, ver) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val names = listOf("Видео", "Текст", "Стиль", "Клипы", "Манга", "Архив")
+    val names = listOf("Видео", "Текст", "Стиль", "Клипы", "Манга", "Эдиты", "Архив")
     Column(
         Modifier.fillMaxSize().background(Bg).drawBehind {
             drawRect(
@@ -206,6 +206,7 @@ fun App() {
                 2 -> StyleScreen(project) { tab = 3 }
                 3 -> ClipsScreen(project)
                 4 -> MangaScreen(project)
+                5 -> EditsScreen(project)
                 else -> LibraryScreen()
             }
         }
@@ -281,6 +282,18 @@ fun NavIcon(kind: Int) {
                 drawLine(c, Offset(8.2f * u, 15.6f * u), Offset(20f * u, 7f * u), w, StrokeCap.Round)
             }
             5 -> {
+                val bolt = Path().apply {
+                    moveTo(13f * u, 3f * u)
+                    lineTo(6f * u, 13f * u)
+                    lineTo(11f * u, 13f * u)
+                    lineTo(10f * u, 21f * u)
+                    lineTo(18f * u, 10f * u)
+                    lineTo(13f * u, 10f * u)
+                    close()
+                }
+                drawPath(bolt, c, style = st)
+            }
+            6 -> {
                 drawLine(c, Offset(6f * u, 4f * u), Offset(18f * u, 4f * u), w, StrokeCap.Round)
                 drawRoundRect(c, Offset(4f * u, 8f * u), Size(16f * u, 12f * u), CornerRadius(2.5f * u), style = st)
                 val tri = Path().apply {

@@ -39,6 +39,7 @@ fun activeTasks(p: Project): List<TaskRow> {
     if (p.aiBusy && !manga.working) l.add(TaskRow("ИИ работает", p.aiStatus, p.trProgress) { p.trJob?.cancel() })
     if (manga.working) l.add(TaskRow("Манга в видео", manga.status, -1f) { p.trJob?.cancel() })
     if (topic.building) l.add(TaskRow("Видео по теме", topic.status, topic.progress) { topic.job?.cancel() })
+    if (AppState.edits.building) l.add(TaskRow("Эдит под музыку", AppState.edits.status, AppState.edits.progress) { AppState.edits.job?.cancel() })
     if (p.transcribing && !p.aiBusy) l.add(TaskRow("Распознаю речь", "${(p.trProgress * 100).toInt()}%", p.trProgress) { p.trJob?.cancel() })
     if (p.scanning) l.add(TaskRow("Ищу смены сцен", "${(p.scanProgress * 100).toInt()}%", p.scanProgress) { p.scanJob?.cancel() })
     if (auto.running) {

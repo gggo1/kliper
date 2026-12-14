@@ -152,6 +152,7 @@ object AppState {
     val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val manga = MangaState()
     val topic = TopicState()
+    val edits = EditsState()
     val auto = AutoState()
     val queue = mutableStateListOf<QItem>()
     var queueRunning by mutableStateOf(false)

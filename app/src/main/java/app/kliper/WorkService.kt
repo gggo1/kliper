@@ -68,6 +68,7 @@ class WorkService : Service() {
             "montage" -> runAi(p, true) { montage(applicationContext, p) }
             "manga" -> runAi(p, true) { mangaBuild(applicationContext, p, AppState.manga) }
             "topic" -> runAi(p, true, own = true, done = { AppState.topic.status }, track = { AppState.topic.job = it }) { topicBuild(applicationContext, p, AppState.topic) }
+            "edits" -> runAi(p, true, own = true, done = { AppState.edits.status }, track = { AppState.edits.job = it }) { buildEdit(applicationContext, p, AppState.edits) }
             "auto" -> runAuto(p)
             "edit" -> runAi(p, true) { exportTimeline(applicationContext, p) }
             "autoclip" -> runAi(p, true) {
@@ -219,6 +220,7 @@ class WorkService : Service() {
         val n = when {
             p.busy -> notif("Сохраняю клипы", p.status, p.progress)
             p.aiBusy -> notif("ИИ работает", p.aiStatus, p.trProgress)
+            AppState.edits.building -> notif("Эдит под музыку", AppState.edits.status, AppState.edits.progress)
             AppState.topic.building -> notif("Видео по теме", AppState.topic.status, AppState.topic.progress)
             p.transcribing -> notif("Распознаю речь", "${(p.trProgress * 100).toInt()}%", p.trProgress)
             p.scanning -> notif("Ищу смены сцен", "${(p.scanProgress * 100).toInt()}%", p.scanProgress)
