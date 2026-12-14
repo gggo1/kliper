@@ -263,6 +263,12 @@ fun startUpdateInstall(ctx: Context) {
 
 fun autoUpdateEnabled(ctx: Context): Boolean = ctx.getSharedPreferences("kliper", 0).getBoolean("autoUpd", true)
 
+fun keepScreenEnabled(ctx: Context): Boolean = ctx.getSharedPreferences("kliper", 0).getBoolean("keepScreen", true)
+
+fun setKeepScreen(ctx: Context, v: Boolean) {
+    ctx.getSharedPreferences("kliper", 0).edit().putBoolean("keepScreen", v).apply()
+}
+
 fun setAutoUpdate(ctx: Context, v: Boolean) {
     ctx.getSharedPreferences("kliper", 0).edit().putBoolean("autoUpd", v).apply()
 }

@@ -251,6 +251,14 @@ fun HelpCard(p: Project) {
             autoUpd = it
             setAutoUpdate(ctx, it)
         }
+        var keepScr by remember { mutableStateOf(keepScreenEnabled(ctx)) }
+        ToggleRow("Не гасить экран, пока идёт работа", keepScr, "Android замедляет приложения, когда экран выключен или Клипер свёрнут. Пока работа идёт и Клипер открыт, экран не гаснет, и всё делается быстрее.") {
+            keepScr = it
+            setKeepScreen(ctx, it)
+            p.keepScreen = it
+        }
+        Spacer(Modifier.height(10.dp))
+        Secondary("Работа в фоне без ограничений") { requestBatteryUnrestricted(ctx) }
         Spacer(Modifier.height(10.dp))
         Secondary("Как пользоваться") { p.showHelp = true }
         Spacer(Modifier.height(10.dp))

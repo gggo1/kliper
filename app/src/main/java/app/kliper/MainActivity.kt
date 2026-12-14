@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -139,7 +140,12 @@ fun App() {
     val project = AppState.project
     val appCtx = LocalContext.current
     var wizard by remember { mutableStateOf(false) }
+    // Пока что-то делается и Клипер открыт, экран не гаснет: Android не замедляет работу. Автопилот и очередь сюда не входят, они идут часами.
+    val view = LocalView.current
+    val working = project.busy || project.aiBusy || project.transcribing || project.scanning || AppState.topic.building || AppState.edits.building || AppState.manga.working
+    SideEffect { view.keepScreenOn = project.keepScreen && working }
     LaunchedEffect(Unit) {
+        project.keepScreen = keepScreenEnabled(appCtx)
         loadPrefs(appCtx, project)
         if (project.groqKey.isEmpty()) project.groqKey = getKey(appCtx)
         if (project.geminiKey.isEmpty()) project.geminiKey = getGeminiKey(appCtx)
@@ -895,7 +901,7 @@ fun TextScreen(p: Project) {
                             Text(eta, color = Mu, fontSize = 12.sp)
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("Экран можно выключить, прогресс виден в уведомлении.", color = Mu, fontSize = 12.sp)
+                        Text("Экран можно выключить, прогресс виден в уведомлении. Но с открытым Клипером работа идёт быстрее.", color = Mu, fontSize = 12.sp)
                         Spacer(Modifier.height(8.dp))
                         Chip("Отменить", false) { p.trJob?.cancel() }
                     }

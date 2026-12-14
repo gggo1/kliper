@@ -3,7 +3,10 @@ package app.kliper
 import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
+import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -103,5 +106,21 @@ fun clearPartials(ctx: Context) {
     try {
         ctx.filesDir.listFiles()?.forEach { if (it.name.startsWith("trpart_")) it.delete() }
     } catch (e: Exception) {
+    }
+}
+
+// Просит систему не ограничивать Клипер в фоне. Если окно запроса не открылось, открывает общий список.
+fun requestBatteryUnrestricted(ctx: Context) {
+    try {
+        val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+        if (pm.isIgnoringBatteryOptimizations(ctx.packageName)) return
+        ctx.startActivity(
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
+    } catch (e: Exception) {
+        try {
+            ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e2: Exception) {
+        }
     }
 }

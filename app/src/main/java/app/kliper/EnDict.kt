@@ -909,4 +909,12 @@ private fun en6(m: HashMap<String, String>) {
     m[" Ритм в этой музыке не нашёл, резал ровно по полсекунды."] = " Could not find a rhythm in this music, cut every half second."
     m[" Эффекты не вышли на этом телефоне, сделал без них."] = " The effects did not work on this phone, made it without them."
     m["Не удалось сохранить в галерею."] = "Could not save to the gallery."
+    m["Экран можно выключить, прогресс виден в уведомлении. Но с открытым Клипером работа идёт быстрее."] = "You can turn the screen off, progress is shown in the notification. But with Kliper open the work goes faster."
+    m["Не гасить экран, пока идёт работа"] = "Keep the screen on while working"
+    m["Android замедляет приложения, когда экран выключен или Клипер свёрнут. Пока работа идёт и Клипер открыт, экран не гаснет, и всё делается быстрее."] = "Android slows apps down when the screen is off or Kliper is minimized. While work is running and Kliper is open, the screen stays on and everything is faster."
+    m["Работа в фоне без ограничений"] = "Unrestricted background work"
+    m["Слушать"] = "Listen"
+    m["Пауза"] = "Pause"
+    m["Не удалось проиграть этот файл."] = "Could not play this file."
+    m["Эдит возьмёт самый сильный отрезок трека сам."] = "The edit will take the strongest part of the track by itself."
 }

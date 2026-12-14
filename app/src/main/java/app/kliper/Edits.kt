@@ -2,6 +2,7 @@ package app.kliper
 
 import android.content.Context
 import android.content.Intent
+import android.media.MediaPlayer
 import android.net.Uri
 import android.opengl.GLES20
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,12 +16,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +52,7 @@ import androidx.media3.transformer.Effects
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -370,6 +376,90 @@ fun EditsScreen(p: Project) {
     }
     val busy = st.building
     val look = EDIT_STYLES[st.style.coerceIn(0, EDIT_STYLES.size - 1)]
+
+    // Прослушивание выбранной музыки до того, как делать эдит.
+    var player by remember { mutableStateOf<MediaPlayer?>(null) }
+    var playing by remember { mutableStateOf(false) }
+    var dragging by remember { mutableStateOf(false) }
+    var pos by remember { mutableIntStateOf(0) }
+    var total by remember { mutableIntStateOf(0) }
+    var playMsg by remember { mutableStateOf("") }
+    DisposableEffect(Unit) {
+        onDispose {
+            try {
+                player?.release()
+            } catch (e: Exception) {
+            }
+            player = null
+        }
+    }
+    LaunchedEffect(st.musicUri, busy) {
+        // Новая музыка или начало работы: прежнее прослушивание сбрасываем.
+        try {
+            player?.release()
+        } catch (e: Exception) {
+        }
+        player = null
+        playing = false
+        pos = 0
+        total = 0
+        playMsg = ""
+    }
+    LaunchedEffect(playing) {
+        while (playing) {
+            val pl = player
+            if (pl != null && !dragging) {
+                try {
+                    pos = pl.currentPosition
+                } catch (e: Exception) {
+                }
+            }
+            delay(250L)
+        }
+    }
+    fun togglePlay() {
+        val u = st.musicUri ?: return
+        val cur = player
+        if (cur != null) {
+            try {
+                if (playing) {
+                    cur.pause()
+                    playing = false
+                } else {
+                    cur.start()
+                    playing = true
+                }
+            } catch (e: Exception) {
+                playMsg = "Не удалось проиграть этот файл."
+            }
+            return
+        }
+        try {
+            val mp = MediaPlayer()
+            mp.setDataSource(ctx, u)
+            mp.setOnPreparedListener {
+                total = it.duration
+                it.start()
+                playing = true
+            }
+            mp.setOnCompletionListener {
+                playing = false
+                pos = 0
+                it.seekTo(0)
+            }
+            mp.setOnErrorListener { _, _, _ ->
+                playing = false
+                player = null
+                playMsg = "Не удалось проиграть этот файл."
+                true
+            }
+            mp.prepareAsync()
+            player = mp
+        } catch (e: Exception) {
+            playMsg = "Не удалось проиграть этот файл."
+        }
+    }
+
     Column(Modifier.verticalScroll(rememberScrollState())) {
         Title("Эдиты", "Короткий монтаж из аниме или фильма под музыку: резка по ритму, вспышки, тряска, глитч, цвет.")
         StepCard(1, "Видео") {
@@ -389,6 +479,29 @@ fun EditsScreen(p: Project) {
             if (st.musicUri != null) {
                 Spacer(Modifier.height(6.dp))
                 Text("Музыка: ${st.musicName}", color = Mu, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Secondary(if (playing) "Пауза" else "Слушать") { togglePlay() }
+                if (total > 0) {
+                    Slider(
+                        value = pos.toFloat().coerceIn(0f, total.toFloat()),
+                        onValueChange = {
+                            dragging = true
+                            pos = it.toInt()
+                        },
+                        onValueChangeFinished = {
+                            try {
+                                player?.seekTo(pos)
+                            } catch (e: Exception) {
+                            }
+                            dragging = false
+                        },
+                        valueRange = 0f..maxOf(1f, total.toFloat())
+                    )
+                    Text("${fmt(pos.toLong())} / ${fmt(total.toLong())}", color = Mu, fontSize = 12.sp)
+                }
+                if (playMsg.isNotEmpty()) Text(playMsg, color = Mu, fontSize = 12.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("Эдит возьмёт самый сильный отрезок трека сам.", color = Mu, fontSize = 12.sp)
             }
         }
         Spacer(Modifier.height(12.dp))

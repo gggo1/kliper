@@ -83,6 +83,7 @@ class Project {
     // Что за материал: 0 авто, 1 аниме, 2 стрим, 3 обычное видео (влияет на промпты ИИ).
     var kind by mutableIntStateOf(0)
     var showHelp by mutableStateOf(false)
+    var keepScreen by mutableStateOf(true)
     // Раскладка клипа: 0 авто, 1 обычная, 2 вебка сверху, 3 фокус на лице.
     var layout by mutableIntStateOf(0)
     val plans = HashMap<Long, ClipPlan>()
