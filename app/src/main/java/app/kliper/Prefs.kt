@@ -46,6 +46,8 @@ fun loadPrefs(ctx: Context, p: Project) {
     val lowRam = am.isLowRamDevice || mi.totalMem < 4L * 1024 * 1024 * 1024
     p.quality = sp.getInt("quality", if (lowRam) 0 else 1)
     Theme.mode = sp.getInt("theme", 0)
+    Theme.palette = sp.getInt("palette", 0).coerceIn(0, PALETTES.size - 1)
+    Theme.glass = sp.getBoolean("glass", true)
     p.autoCorrect = sp.getBoolean("autoCorrect", true)
     p.autoUnderstand = sp.getBoolean("autoUnderstand", true)
     p.kind = sp.getInt("kind", 0)
@@ -68,6 +70,8 @@ fun savePrefs(ctx: Context, p: Project) {
         .putBoolean("packAudio", p.packAudio)
         .putInt("quality", p.quality)
         .putInt("theme", Theme.mode)
+        .putInt("palette", Theme.palette)
+        .putBoolean("glass", Theme.glass)
         .putBoolean("autoCorrect", p.autoCorrect)
         .putBoolean("autoUnderstand", p.autoUnderstand)
         .putInt("kind", p.kind)

@@ -47,6 +47,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -88,25 +90,50 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
-// Две темы: тёмная и светлая. Цвета читаются при отрисовке, поэтому меняются сразу.
+// Тема: тёмная или светлая, плюс палитра цвета. Цвета читаются при отрисовке, поэтому меняются сразу.
 object Theme {
     var mode by mutableIntStateOf(0)
     var system by mutableStateOf(true)
+    var palette by mutableIntStateOf(0)
+    var glass by mutableStateOf(true)
     val dark: Boolean get() = when (mode) { 0 -> true; 1 -> false; else -> system }
 }
 
-val Bg: Color get() = if (Theme.dark) Color(0xFF0E1013) else Color(0xFFF5F6F8)
-val S1: Color get() = if (Theme.dark) Color(0xFF16191E) else Color(0xFFFFFFFF)
-val S2: Color get() = if (Theme.dark) Color(0xFF1F232A) else Color(0xFFEDEFF3)
-val Line: Color get() = if (Theme.dark) Color(0xFF2A2F38) else Color(0xFFDCE0E6)
-val Tx: Color get() = if (Theme.dark) Color(0xFFE6E9EF) else Color(0xFF12151C)
-val Mu: Color get() = if (Theme.dark) Color(0xFF8A92A3) else Color(0xFF5B6475)
-val Ac: Color get() = if (Theme.dark) Color(0xFF2DD4BF) else Color(0xFF0C8F83)
-val Ac2: Color get() = if (Theme.dark) Color(0xFF6FD3C4) else Color(0xFF0C8F83)
-val OnAc: Color get() = if (Theme.dark) Color(0xFF04201C) else Color(0xFFFFFFFF)
-val Err: Color get() = if (Theme.dark) Color(0xFFF2677A) else Color(0xFFD0344B)
-// Второй цвет акцента: градиент от бирюзового к голубому на кнопках, значках и подчёркиваниях.
-val AcEnd: Color get() = if (Theme.dark) Color(0xFF38BDF8) else Color(0xFF0A7EA8)
+// Порядок цветов: фон, поверхность 1, поверхность 2, линия, текст, приглушённый текст, акцент, акцент 2, текст на акценте, ошибка, второй цвет градиента.
+class Palette(val name: String, val dark: LongArray, val light: LongArray)
+
+val PALETTES = listOf(
+    Palette("Аура",
+        longArrayOf(0xFF0C0A14, 0xFF15121F, 0xFF1E1A2C, 0xFF2D2840, 0xFFEDE9F7, 0xFF9189A8, 0xFF9B7BFF, 0xFFC4B2FF, 0xFF120A2B, 0xFFF2677A, 0xFFFF5C9E),
+        longArrayOf(0xFFF7F5FC, 0xFFFFFFFF, 0xFFEFEBFA, 0xFFDDD6EE, 0xFF16121F, 0xFF645C7A, 0xFF6D45E0, 0xFF6D45E0, 0xFFFFFFFF, 0xFFD0344B, 0xFFD6336C)),
+    Palette("Мята",
+        longArrayOf(0xFF0E1013, 0xFF16191E, 0xFF1F232A, 0xFF2A2F38, 0xFFE6E9EF, 0xFF8A92A3, 0xFF2DD4BF, 0xFF6FD3C4, 0xFF04201C, 0xFFF2677A, 0xFF38BDF8),
+        longArrayOf(0xFFF5F6F8, 0xFFFFFFFF, 0xFFEDEFF3, 0xFFDCE0E6, 0xFF12151C, 0xFF5B6475, 0xFF0C8F83, 0xFF0C8F83, 0xFFFFFFFF, 0xFFD0344B, 0xFF0A7EA8)),
+    Palette("Закат",
+        longArrayOf(0xFF120D0B, 0xFF1C1512, 0xFF271D18, 0xFF3A2C25, 0xFFF4ECE6, 0xFFA8958A, 0xFFFF8A3D, 0xFFFFB27A, 0xFF2A1203, 0xFFF2677A, 0xFFFF4D6D),
+        longArrayOf(0xFFFBF6F2, 0xFFFFFFFF, 0xFFF5EBE3, 0xFFE6D8CC, 0xFF1D1511, 0xFF76645A, 0xFFD9560B, 0xFFD9560B, 0xFFFFFFFF, 0xFFD0344B, 0xFFD42A4F)),
+    Palette("Лайм",
+        longArrayOf(0xFF0B0D09, 0xFF13160F, 0xFF1B2015, 0xFF2A3220, 0xFFEEF2E6, 0xFF909A82, 0xFFC6F432, 0xFFDCFA7A, 0xFF141C00, 0xFFF2677A, 0xFF5EEAD4),
+        longArrayOf(0xFFF6F8F1, 0xFFFFFFFF, 0xFFEEF2E4, 0xFFDCE3CC, 0xFF141A0C, 0xFF5E6B4C, 0xFF5D8A00, 0xFF5D8A00, 0xFFFFFFFF, 0xFFD0344B, 0xFF0F9D8A))
+)
+
+private fun pal(i: Int): Color {
+    val p = PALETTES[Theme.palette.coerceIn(0, PALETTES.size - 1)]
+    return Color(if (Theme.dark) p.dark[i] else p.light[i])
+}
+
+val Bg: Color get() = pal(0)
+val S1: Color get() = pal(1)
+val S2: Color get() = pal(2)
+val Line: Color get() = pal(3)
+val Tx: Color get() = pal(4)
+val Mu: Color get() = pal(5)
+val Ac: Color get() = pal(6)
+val Ac2: Color get() = pal(7)
+val OnAc: Color get() = pal(8)
+val Err: Color get() = pal(9)
+// Второй цвет акцента: градиент на кнопках, значках и подчёркиваниях.
+val AcEnd: Color get() = pal(10)
 val AccentBrush: Brush get() = Brush.horizontalGradient(listOf(Ac, AcEnd))
 val SubPink = Color(0xFFFF5C8A)
 val SubPinkText = Color(0xFF2A0716)
@@ -159,7 +186,7 @@ fun App() {
             AppLog.err("запуск", e)
         }
     }
-    LaunchedEffect(project.clipSec, project.cropFill, project.smart, project.burnSubs, project.partLabel, project.style, project.asrMode, project.montageSec, project.montageMode, project.packAudio, project.quality, Theme.mode, project.autoCorrect, project.autoUnderstand, project.kind, project.mainOnly, project.layout, project.fxKaraoke, project.fxPop, project.fxZoom, project.fxBar, project.fxTitle, project.fxBlur, project.fxSat, project.fxSatStyle, project.fxSatSize, project.subLagMs, project.safeMode, project.csFill, project.csStroke, project.csBgOn, project.csBgColor, project.csSize, project.csPos, project.acCount, project.acMin) {
+    LaunchedEffect(project.clipSec, project.cropFill, project.smart, project.burnSubs, project.partLabel, project.style, project.asrMode, project.montageSec, project.montageMode, project.packAudio, project.quality, Theme.mode, Theme.palette, Theme.glass, project.autoCorrect, project.autoUnderstand, project.kind, project.mainOnly, project.layout, project.fxKaraoke, project.fxPop, project.fxZoom, project.fxBar, project.fxTitle, project.fxBlur, project.fxSat, project.fxSatStyle, project.fxSatSize, project.subLagMs, project.safeMode, project.csFill, project.csStroke, project.csBgOn, project.csBgColor, project.csSize, project.csPos, project.acCount, project.acMin) {
         savePrefs(appCtx, project)
     }
     val ver = remember {
@@ -181,15 +208,20 @@ fun App() {
                     radius = size.width * 0.95f
                 )
             )
+            drawRect(
+                Brush.radialGradient(
+                    listOf(AcEnd.copy(alpha = if (Theme.dark) 0.08f else 0.05f), Color.Transparent),
+                    center = Offset(0f, size.height * 0.92f),
+                    radius = size.width * 0.9f
+                )
+            )
         }.systemBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(20.dp, 8.dp, 8.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(26.dp).background(AccentBrush, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.PlayArrow, null, tint = OnAc, modifier = Modifier.size(17.dp))
-            }
-            Spacer(Modifier.width(10.dp))
-            Text("Клипер", color = Tx, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            BrandMark(Modifier.size(32.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Клипер", color = Tx, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
             Spacer(Modifier.width(8.dp))
             Text("v$ver $CHANNEL", color = Mu, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
             Spacer(Modifier.weight(1f))
@@ -216,23 +248,15 @@ fun App() {
                 else -> LibraryScreen()
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
-        NavigationBar(containerColor = Bg, tonalElevation = 0.dp) {
-            names.forEachIndexed { i, n ->
-                NavigationBarItem(
-                    selected = tab == i,
-                    onClick = { tab = i },
-                    icon = { NavIcon(i) },
-                    label = { Text(n, fontSize = 11.sp, maxLines = 1, softWrap = false) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Ac,
-                        selectedTextColor = Ac,
-                        unselectedIconColor = Mu,
-                        unselectedTextColor = Mu,
-                        indicatorColor = Ac.copy(alpha = 0.14f)
-                    )
-                )
+        if (Theme.glass) {
+            // Стеклянная плавающая панель: отступы по бокам и снизу, скруглённая кромка.
+            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                val navShape = RoundedCornerShape(28.dp)
+                KliperNavBar(tab, names, Modifier.clip(navShape).glassPanel(navShape, strong = true), Color.Transparent) { tab = it }
             }
+        } else {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
+            KliperNavBar(tab, names, Modifier, Bg) { tab = it }
         }
     }
     if (project.showSettings) SettingsDialog(project) { project.showSettings = false }
@@ -245,6 +269,27 @@ fun App() {
     if (wizard) KeyWizard(project) {
         wizard = false
         appCtx.getSharedPreferences("kliper", 0).edit().putBoolean("wizardDone", true).apply()
+    }
+}
+
+@Composable
+fun KliperNavBar(tab: Int, names: List<String>, modifier: Modifier, container: Color, onTab: (Int) -> Unit) {
+    NavigationBar(modifier = modifier, containerColor = container, tonalElevation = 0.dp) {
+        names.forEachIndexed { i, n ->
+            NavigationBarItem(
+                selected = tab == i,
+                onClick = { onTab(i) },
+                icon = { NavIcon(i) },
+                label = { Text(n, fontSize = 11.sp, maxLines = 1, softWrap = false) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Ac,
+                    selectedTextColor = Ac,
+                    unselectedIconColor = Mu,
+                    unselectedTextColor = Mu,
+                    indicatorColor = Ac.copy(alpha = 0.14f)
+                )
+            )
+        }
     }
 }
 
@@ -380,6 +425,7 @@ fun Primary(label: String, onClick: () -> Unit) {
             }
             .shadow(if (pressed) 2.dp else 10.dp, shape, ambientColor = Ac.copy(alpha = 0.35f), spotColor = Ac.copy(alpha = 0.55f))
             .background(AccentBrush, shape, alpha = if (pressed) 0.85f else 1f)
+            .gloss(shape)
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -394,8 +440,11 @@ fun Secondary(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Box(
         Modifier.fillMaxWidth().heightIn(min = 46.dp)
-            .background(if (pressed) S2 else Color.Transparent, shape)
-            .border(1.dp, if (pressed) Ac.copy(alpha = 0.6f) else Line, shape)
+            .then(
+                if (pressed) Modifier.background(S2, shape).border(1.dp, Ac.copy(alpha = 0.6f), shape)
+                else if (Theme.glass) Modifier.glassPanel(shape)
+                else Modifier.border(1.dp, Line, shape)
+            )
             .clickable(interactionSource = src, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -409,8 +458,7 @@ fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
     Column(
         modifier.fillMaxWidth()
             .animateContentSize()
-            .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(S1, S2, 0.45f), S1)), shape)
-            .border(1.dp, Brush.verticalGradient(listOf(Line, Line.copy(alpha = 0.5f))), shape)
+            .glassPanel(shape)
             .padding(16.dp),
         content = content
     )
@@ -421,12 +469,111 @@ fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
         Modifier.heightIn(min = 36.dp)
-            .background(if (selected) Ac.copy(alpha = 0.16f) else S1, shape)
-            .border(1.dp, if (selected) Ac else Line, shape)
+            .then(
+                if (selected) Modifier.background(Ac.copy(alpha = 0.16f), shape).border(1.dp, Ac, shape)
+                else if (Theme.glass) Modifier.glassPanel(shape)
+                else Modifier.background(S1, shape).border(1.dp, Line, shape)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 15.dp),
         contentAlignment = Alignment.Center
     ) { Text(label, color = if (selected) Ac else Tx, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false) }
+}
+
+// «Стекло»: полупрозрачная панель с яркой кромкой и бликом по верхнему краю. Настоящего размытия и преломления нет:
+// под панелями только фон с мягкими свечениями, поэтому полупрозрачность и свет на кромке выглядят как матовое стекло.
+// Если стекло выключено, получается обычная плотная карточка.
+fun Modifier.glassPanel(shape: Shape, strong: Boolean = false): Modifier {
+    if (!Theme.glass) {
+        return this
+            .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(S1, S2, 0.45f), S1)), shape)
+            .border(1.dp, Brush.verticalGradient(listOf(Line, Line.copy(alpha = 0.5f))), shape)
+    }
+    val dark = Theme.dark
+    val up = (if (dark) 0.10f else 0.78f) + (if (strong) 0.05f else 0f)
+    val down = if (dark) 0.03f else 0.50f
+    val fill = Brush.verticalGradient(listOf(Color.White.copy(alpha = up), Color.White.copy(alpha = down)))
+    val rim = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = if (dark) 0.42f else 0.95f),
+            if (dark) Color.White.copy(alpha = 0.07f) else Line.copy(alpha = 0.9f),
+            AcEnd.copy(alpha = 0.30f)
+        )
+    )
+    val shine = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = if (dark) 0.55f else 0.9f), Color.Transparent))
+    return this
+        .background(fill, shape)
+        .border(1.dp, rim, shape)
+        .drawWithContent {
+            drawContent()
+            drawLine(shine, Offset(size.width * 0.10f, 1.2f), Offset(size.width * 0.90f, 1.2f), strokeWidth = 1.2f)
+        }
+}
+
+// Глянцевый блик на верхней части кнопки, когда включено стекло.
+fun Modifier.gloss(shape: Shape): Modifier {
+    if (!Theme.glass) return this
+    return this.clip(shape).drawWithContent {
+        drawContent()
+        drawRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.30f), Color.White.copy(alpha = 0.05f), Color.Transparent),
+                startY = 0f,
+                endY = size.height * 0.6f
+            ),
+            size = Size(size.width, size.height * 0.6f)
+        )
+    }
+}
+
+// Плитка выбора палитры: кружок с градиентом палитры и название.
+@Composable
+fun PaletteChip(name: String, c1: Color, c2: Color, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.heightIn(min = 36.dp)
+            .then(
+                if (selected) Modifier.background(Ac.copy(alpha = 0.16f), shape).border(1.dp, Ac, shape)
+                else if (Theme.glass) Modifier.glassPanel(shape)
+                else Modifier.background(S1, shape).border(1.dp, Line, shape)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(14.dp).background(Brush.linearGradient(listOf(c1, c2)), CircleShape))
+        Spacer(Modifier.width(8.dp))
+        Text(name, color = if (selected) Ac else Tx, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false)
+    }
+}
+
+// Знак Клипера: разрезанная кнопка воспроизведения. Тот же рисунок, что в значке приложения.
+@Composable
+fun BrandMark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val s = size.width / 48f
+        fun px(x: Float) = (x - 36f) * s
+        fun py(y: Float) = (y - 30f) * s
+        val a = Path().apply {
+            moveTo(px(40f), py(34f))
+            lineTo(px(54.5f), py(41.3f))
+            lineTo(px(60.6f), py(63.7f))
+            lineTo(px(40f), py(74f))
+            close()
+        }
+        val b = Path().apply {
+            moveTo(px(57.5f), py(40.4f))
+            lineTo(px(80f), py(54f))
+            lineTo(px(63.7f), py(64.2f))
+            close()
+        }
+        val round = Stroke(width = 3f * s, join = StrokeJoin.Round)
+        drawPath(a, Tx)
+        drawPath(a, Tx, style = round)
+        val brush = Brush.linearGradient(listOf(Ac, AcEnd), start = Offset(px(57f), py(40f)), end = Offset(px(80f), py(64f)))
+        drawPath(b, brush)
+        drawPath(b, brush, style = round)
+    }
 }
 
 // Ряд кнопок, который сам переносится на следующую строку, если не помещается.
@@ -442,7 +589,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val outer = RoundedCornerShape(14.dp)
     val inner = RoundedCornerShape(11.dp)
     Row(
-        Modifier.fillMaxWidth().background(S1, outer).border(1.dp, Line, outer).padding(3.dp),
+        Modifier.fillMaxWidth().then(if (Theme.glass) Modifier.glassPanel(outer) else Modifier.background(S1, outer).border(1.dp, Line, outer)).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         options.forEachIndexed { i, o ->
@@ -657,6 +804,16 @@ fun SettingsDialog(p: Project, onClose: () -> Unit) {
                     Text("Тема", color = Tx, fontSize = 15.sp)
                     Spacer(Modifier.height(6.dp))
                     Segmented(listOf("Тёмная", "Светлая", "Как в системе"), Theme.mode) { Theme.mode = it }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Цвет", color = Tx, fontSize = 15.sp)
+                    Spacer(Modifier.height(6.dp))
+                    ChipRow {
+                        PALETTES.forEachIndexed { i, pl ->
+                            PaletteChip(pl.name, Color(pl.dark[6]), Color(pl.dark[10]), Theme.palette == i) { Theme.palette = i }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    ToggleRow("Стекло", Theme.glass, "Полупрозрачные панели с бликами, глянцевые кнопки и плавающая нижняя панель. Настоящего размытия нет.") { Theme.glass = it }
                 }
                 Spacer(Modifier.height(12.dp))
                 CardBox {

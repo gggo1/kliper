@@ -77,7 +77,8 @@ class EditStyle(
     val con: Float,          // контраст
     val tint: FloatArray,    // множитель цвета (тёплый или холодный оттенок)
     val vig: Float,          // виньетка
-    val decay: Float         // как быстро затухает удар
+    val decay: Float,        // как быстро затухает удар
+    val mix: Boolean = false // каждый кусок в случайном стиле из быстрых
 )
 
 val EDIT_STYLES = listOf(
@@ -92,6 +93,34 @@ val EDIT_STYLES = listOf(
     EditStyle(
         "Кино: цвет и замедление", "Кино", "Медленные кадры по порядку фильма, тёплый приглушённый цвет, виньетка и мягкий толчок на бите.",
         intArrayOf(4, 4, 2), 0.7f, false, 0f, 0f, 0.15f, 0f, 0.03f, 0.88f, 1.20f, floatArrayOf(1.05f, 1f, 0.93f), 0.45f, 4f
+    ),
+    EditStyle(
+        "Фонк", "Фонк", "Тёмный контрастный кадр с красным оттенком, тряска и толчки на каждый бит. Для фонка и дрифт-эдитов.",
+        intArrayOf(1, 1, 1, 2), 1f, true, 0.2f, 0.02f, 0.7f, 0.25f, 0.12f, 1.15f, 1.30f, floatArrayOf(1.08f, 0.93f, 0.93f), 0.50f, 8f
+    ),
+    EditStyle(
+        "Неон", "Неон", "Яркие пурпурные и голубые тона, разнос цветов и мягкие толчки. Для синтвейва и ретровейва.",
+        intArrayOf(2, 2, 4), 1f, true, 0.1f, 0f, 0.8f, 0f, 0.05f, 1.55f, 1.10f, floatArrayOf(1.06f, 0.90f, 1.12f), 0.20f, 6f
+    ),
+    EditStyle(
+        "Грусть", "Грусть", "Медленные кадры, холодный приглушённый цвет и виньетка, без резких эффектов. Для грустных эдитов.",
+        intArrayOf(4, 4, 2, 4), 0.6f, false, 0f, 0f, 0.1f, 0f, 0.02f, 0.70f, 1.05f, floatArrayOf(0.92f, 0.98f, 1.08f), 0.50f, 3f
+    ),
+    EditStyle(
+        "Хаос", "Хаос", "Самые быстрые склейки на каждый бит, сильные вспышки, тряска и глитч. Для злых и быстрых эдитов.",
+        intArrayOf(1), 1f, true, 0.35f, 0.04f, 1f, 0.6f, 0.14f, 1.40f, 1.20f, floatArrayOf(1f, 1f, 1f), 0.30f, 12f
+    ),
+    EditStyle(
+        "Чёрно-белый", "Ч/Б", "Чёрно-белое изображение с жёстким контрастом, белые вспышки и толчки. В духе манги.",
+        intArrayOf(2, 2, 1, 1), 1f, true, 0.4f, 0.01f, 0.15f, 0f, 0.10f, 0f, 1.40f, floatArrayOf(1f, 1f, 1f), 0.40f, 9f
+    ),
+    EditStyle(
+        "Тёплый", "Тёплый", "Тёплый ностальгический цвет, лёгкое замедление и плавные кадры по порядку фильма. Для добрых и уютных эдитов.",
+        intArrayOf(4, 2, 2), 0.8f, false, 0f, 0f, 0.05f, 0f, 0.03f, 1.10f, 1.05f, floatArrayOf(1.08f, 1f, 0.86f), 0.40f, 4f
+    ),
+    EditStyle(
+        "Микс", "Микс", "Каждый кусок в своём стиле: случайная смесь быстрых стилей. Каждый запуск получается новым.",
+        intArrayOf(1, 1, 2, 2, 4), 1f, true, 0f, 0f, 0f, 0f, 0f, 1f, 1f, floatArrayOf(1f, 1f, 1f), 0f, 6f, true
     )
 )
 
@@ -224,6 +253,44 @@ class EditsState {
     var status by mutableStateOf("")
     var done by mutableStateOf(false)
     var job: kotlinx.coroutines.Job? = null
+    var loaded = false
+
+    fun load(ctx: Context) {
+        val sp = ctx.getSharedPreferences("kliper", 0)
+        style = sp.getInt("edStyle", 0).coerceIn(0, EDIT_STYLES.size - 1)
+        length = sp.getInt("edLen", 1).coerceIn(0, 2)
+        frame = sp.getInt("edFrame", 0).coerceIn(0, 1)
+        if (musicUri == null) {
+            val s = sp.getString("edMusic", null)
+            if (s != null) {
+                val u = Uri.parse(s)
+                // Музыка возвращается, только если доступ к файлу сохранился.
+                if (ctx.contentResolver.persistedUriPermissions.any { it.uri == u && it.isReadPermission }) {
+                    musicUri = u
+                    musicName = sp.getString("edMusicName", "") ?: ""
+                }
+            }
+        }
+        loaded = true
+    }
+
+    fun save(ctx: Context) {
+        ctx.getSharedPreferences("kliper", 0).edit()
+            .putInt("edStyle", style)
+            .putInt("edLen", length)
+            .putInt("edFrame", frame)
+            .putString("edMusic", musicUri?.toString())
+            .putString("edMusicName", musicName)
+            .apply()
+    }
+}
+
+// Тот же кусок без замедления: длина в готовом эдите остаётся прежней.
+private fun plainPiece(pc: EditPiece, srcDur: Long): EditPiece {
+    val outMs = pc.outDurUs / 1000L
+    var s = pc.srcStartMs
+    if (s + outMs > srcDur - 150L) s = maxOf(0L, srcDur - 150L - outMs)
+    return EditPiece(s, s + outMs, 1f, pc.outDurUs, LongArray(0))
 }
 
 private fun editItem(src: Uri, p: Project, pc: EditPiece, look: EditStyle, blur: Boolean, withFx: Boolean): EditedMediaItem {
@@ -318,7 +385,9 @@ suspend fun buildEdit(ctx: Context, p: Project, st: EditsState) {
         val aac = withContext(Dispatchers.Default) { encodeAac(pcm) }
         st.progress = 0.08f
 
-        var fxOk = true
+        // Для «Микса» у каждого куска свой быстрый стиль, выбранный случайно (одинаково при том же запуске).
+        val mixPool = EDIT_STYLES.filter { !it.mix && it.speed >= 1f }
+        var safe = true
         var fxNote = ""
         val blur = st.frame == 1
         for ((i, pc) in pieces.withIndex()) {
@@ -327,16 +396,18 @@ suspend fun buildEdit(ctx: Context, p: Project, st: EditsState) {
             made.add(f)
             st.status = "Монтирую кусок ${i + 1} из ${pieces.size}…"
             try {
-                withContext(Dispatchers.Main) { runTransformer(ctx, editItem(src, p, pc, look, blur, fxOk), f) }
+                val use = if (safe) pc else plainPiece(pc, srcDur)
+                val lk = if (look.mix && mixPool.isNotEmpty()) mixPool[java.util.Random(st.seed * 31L + i).nextInt(mixPool.size)] else look
+                withContext(Dispatchers.Main) { runTransformer(ctx, editItem(src, p, use, lk, blur, safe), f) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!fxOk) throw e
-                // Эффекты не получились на этом телефоне: повторяем кусок без них и дальше идём так же.
+                if (!safe) throw e
+                // Эффекты или замедление не получились на этом телефоне: повторяем кусок без них и дальше идём так же.
                 AppLog.err("эдит", e)
-                fxOk = false
+                safe = false
                 fxNote = " Эффекты не вышли на этом телефоне, сделал без них."
-                withContext(Dispatchers.Main) { runTransformer(ctx, editItem(src, p, pc, look, blur, false), f) }
+                withContext(Dispatchers.Main) { runTransformer(ctx, editItem(src, p, plainPiece(pc, srcDur), look, blur, false), f) }
             }
             st.progress = 0.08f + 0.84f * (i + 1) / pieces.size
         }
@@ -376,6 +447,12 @@ fun EditsScreen(p: Project) {
     }
     val busy = st.building
     val look = EDIT_STYLES[st.style.coerceIn(0, EDIT_STYLES.size - 1)]
+    LaunchedEffect(Unit) {
+        if (!st.loaded) st.load(ctx)
+    }
+    LaunchedEffect(st.style, st.length, st.frame, st.musicUri) {
+        if (st.loaded) st.save(ctx)
+    }
 
     // Прослушивание выбранной музыки до того, как делать эдит.
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -465,6 +542,10 @@ fun EditsScreen(p: Project) {
         StepCard(1, "Видео") {
             if (p.uri != null) {
                 Text("Берём видео с первой вкладки: ${p.name}, ${fmt(p.durMs)}.", color = Mu, fontSize = 13.sp)
+                if (p.durMs in 1L..29999L) {
+                    Spacer(Modifier.height(4.dp))
+                    Text("Видео короче 30 секунд: для эдита нужен фильм или серия.", color = Mu, fontSize = 13.sp)
+                }
             } else {
                 Text("Сначала выбери фильм или серию на вкладке «Видео». Нужно видео не короче 30 секунд.", color = Mu, fontSize = 13.sp)
             }
@@ -506,7 +587,11 @@ fun EditsScreen(p: Project) {
         }
         Spacer(Modifier.height(12.dp))
         StepCard(3, "Стиль") {
-            Segmented(EDIT_STYLES.map { it.short }, st.style) { if (!busy) st.style = it }
+            ChipRow {
+                EDIT_STYLES.forEachIndexed { i, s ->
+                    Chip(s.short, st.style == i) { if (!busy) st.style = i }
+                }
+            }
             Spacer(Modifier.height(8.dp))
             Text(look.about, color = Mu, fontSize = 13.sp)
             Spacer(Modifier.height(10.dp))

@@ -97,6 +97,11 @@ fun cleanupPartials(ctx: Context) {
     try {
         val old = System.currentTimeMillis() - 3L * 24L * 60L * 60L * 1000L
         ctx.filesDir.listFiles()?.forEach { if (it.name.startsWith("trpart_") && it.lastModified() < old) it.delete() }
+        // Куски эдита остаются в кэше, если приложение убили посреди сборки.
+        val dayAgo = System.currentTimeMillis() - 24L * 60L * 60L * 1000L
+        ctx.cacheDir.listFiles()?.forEach {
+            if ((it.name.startsWith("edit_piece_") || it.name == "edit_final.mp4") && it.lastModified() < dayAgo) it.delete()
+        }
     } catch (e: Exception) {
     }
 }

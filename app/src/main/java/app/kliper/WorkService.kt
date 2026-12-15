@@ -118,8 +118,14 @@ class WorkService : Service() {
             try {
                 transcribe(applicationContext, p, u)
             } catch (e: Exception) {
-                AppLog.err("распознавание", e)
-                p.trStatus = "Ошибка распознавания: ${e.message}"
+                if (e is kotlinx.coroutines.CancellationException) {
+                    p.trStatus = "Остановлено. Результат сохранён: нажми «Распознать на телефоне», чтобы продолжить."
+                } else {
+                    AppLog.err("распознавание", e)
+                    p.trStatus = "Ошибка распознавания: ${e.message}"
+                }
+                // Готовое лежит в файле и вернётся при следующем запуске; из памяти убираем, чтобы вернулась кнопка запуска.
+                if (p.trProgress < 0.999f) p.segs.clear()
             } finally {
                 p.transcribing = false
                 finishOne(false)
