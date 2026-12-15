@@ -803,7 +803,7 @@ private fun en6(m: HashMap<String, String>) {
     m["Ролик удалён, в галерею не сохранён."] = "Video removed, not saved to the gallery."
     m["Политика конфиденциальности"] = "Privacy policy"
     m["Проверить обновление"] = "Check for updates"
-    m["У тебя версия {0}, она новее опубликованной ({1}). Релиз появится, когда в публичном репозитории будет тег с этой версией."] = "You have version {0}, newer than the published one ({1}). The release appears once the public repository has a tag with this version."
+    m["У тебя последняя версия: {0} (в публичных релизах пока {1})."] = "You have the latest version: {0} (public releases are at {1} for now)."
     m["У тебя последняя версия: {0}."] = "You have the latest version: {0}."
     m["Релизов пока нет."] = "No releases yet."
     m["GitHub временно ограничил запросы. Попробуй через несколько минут."] = "GitHub has temporarily limited requests. Try again in a few minutes."

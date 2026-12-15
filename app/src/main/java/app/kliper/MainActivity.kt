@@ -46,6 +46,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.app.Activity
+import android.content.ContextWrapper
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Shape
@@ -171,6 +175,29 @@ fun App() {
     val view = LocalView.current
     val working = project.busy || project.aiBusy || project.transcribing || project.scanning || AppState.topic.building || AppState.edits.building || AppState.manga.working
     SideEffect { view.keepScreenOn = project.keepScreen && working }
+    // Полосы системы в цвет фона. Иначе у жестовой полосы внизу получается белая заплатка.
+    val barColor = Bg.toArgb()
+    val barsDark = Theme.dark
+    SideEffect {
+        var c = view.context
+        var act: Activity? = null
+        while (c is ContextWrapper) {
+            if (c is Activity) {
+                act = c
+                break
+            }
+            c = c.baseContext
+        }
+        val w = act?.window
+        if (w != null) {
+            w.statusBarColor = barColor
+            w.navigationBarColor = barColor
+            if (Build.VERSION.SDK_INT >= 29) w.isNavigationBarContrastEnforced = false
+            val ctl = WindowCompat.getInsetsController(w, view)
+            ctl.isAppearanceLightStatusBars = !barsDark
+            ctl.isAppearanceLightNavigationBars = !barsDark
+        }
+    }
     LaunchedEffect(Unit) {
         project.keepScreen = keepScreenEnabled(appCtx)
         loadPrefs(appCtx, project)
@@ -223,7 +250,7 @@ fun App() {
             Spacer(Modifier.width(8.dp))
             Text("Клипер", color = Tx, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
             Spacer(Modifier.width(8.dp))
-            Text("v$ver $CHANNEL", color = Mu, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            Text("v$ver $CHANNEL", color = Mu, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { project.showSettings = true }) {
                 Icon(Icons.Filled.Settings, contentDescription = "Настройки", tint = Mu)
@@ -250,9 +277,15 @@ fun App() {
         }
         if (Theme.glass) {
             // Стеклянная плавающая панель: отступы по бокам и снизу, скруглённая кромка.
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                val navShape = RoundedCornerShape(28.dp)
-                KliperNavBar(tab, names, Modifier.clip(navShape).glassPanel(navShape, strong = true), Color.Transparent) { tab = it }
+            val navShape = RoundedCornerShape(28.dp)
+            Box(
+                Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .clip(navShape)
+                    .glassPanel(navShape, strong = true)
+                    .padding(horizontal = 6.dp)
+            ) {
+                KliperNavBar(tab, names, Modifier, Color.Transparent) { tab = it }
             }
         } else {
             Box(Modifier.fillMaxWidth().height(1.dp).background(Line))
@@ -279,14 +312,21 @@ fun KliperNavBar(tab: Int, names: List<String>, modifier: Modifier, container: C
             NavigationBarItem(
                 selected = tab == i,
                 onClick = { onTab(i) },
-                icon = { NavIcon(i) },
+                // Свой индикатор: он уже самой кнопки, поэтому у крайних кнопок не вылезает за край панели.
+                icon = {
+                    Box(
+                        Modifier.size(width = 44.dp, height = 28.dp)
+                            .background(if (tab == i) Ac.copy(alpha = 0.18f) else Color.Transparent, RoundedCornerShape(14.dp)),
+                        contentAlignment = Alignment.Center
+                    ) { NavIcon(i) }
+                },
                 label = { Text(n, fontSize = 11.sp, maxLines = 1, softWrap = false) },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Ac,
                     selectedTextColor = Ac,
                     unselectedIconColor = Mu,
                     unselectedTextColor = Mu,
-                    indicatorColor = Ac.copy(alpha = 0.14f)
+                    indicatorColor = Color.Transparent
                 )
             )
         }
