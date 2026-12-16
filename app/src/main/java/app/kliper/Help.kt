@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -259,6 +260,28 @@ fun HelpCard(p: Project) {
         }
         Spacer(Modifier.height(10.dp))
         Secondary("Работа в фоне без ограничений") { requestBatteryUnrestricted(ctx) }
+        Spacer(Modifier.height(10.dp))
+        var cacheBytes by remember { mutableStateOf(-1L) }
+        var cacheMsg by remember { mutableStateOf("") }
+        val cacheScope = rememberCoroutineScope()
+        LaunchedEffect(Unit) { cacheBytes = withContext(Dispatchers.IO) { cacheSize(ctx) } }
+        Text(
+            if (cacheBytes >= 0L) "Кэш: ${fmtBytes(cacheBytes)}. Это скачанные ролики для «Видео по теме», недоделанные куски и загруженные обновления. Ключи, настройки, тексты и модели не удаляются." else "Считаю кэш…",
+            color = Mu, fontSize = 12.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        Secondary("Очистить кэш") {
+            if (activeTasks(p).isNotEmpty() || UpdateState.loading) {
+                cacheMsg = "Сейчас идёт работа: дождись конца и повтори."
+            } else {
+                cacheScope.launch {
+                    val freed = withContext(Dispatchers.IO) { clearCache(ctx) }
+                    cacheBytes = withContext(Dispatchers.IO) { cacheSize(ctx) }
+                    cacheMsg = if (freed > 0L) "Освобождено: ${fmtBytes(freed)}." else "Кэш уже пуст."
+                }
+            }
+        }
+        if (cacheMsg.isNotEmpty()) Text(cacheMsg, color = Mu, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(10.dp))
         Secondary("Как пользоваться") { p.showHelp = true }
         Spacer(Modifier.height(10.dp))

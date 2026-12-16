@@ -520,8 +520,26 @@ private fun restoreTopicResult(ctx: Context, ts: TopicState) {
 }
 
 // Скачивает во временный файл и переименовывает, чтобы оборванная загрузка не выглядела готовой.
+// Похож ли файл на видео по первым байтам: mp4 и mov начинаются с «ftyp» и подобных, webm с метки EBML.
+// Страница ошибки или обрезанный файл не пройдут, и их не придётся открывать.
+private fun looksLikeVideo(f: File): Boolean {
+    try {
+        if (!f.exists() || f.length() < 4096L) return false
+        val h = ByteArray(12)
+        f.inputStream().use { if (it.read(h) < 12) return false }
+        val tag = String(h, 4, 4, Charsets.ISO_8859_1)
+        if (tag == "ftyp" || tag == "moov" || tag == "mdat" || tag == "free" || tag == "wide" || tag == "skip") return true
+        return h[0] == 0x1A.toByte() && h[1] == 0x45.toByte() && h[2] == 0xDF.toByte() && h[3] == 0xA3.toByte()
+    } catch (e: Exception) {
+        return false
+    }
+}
+
 private fun cachedDownload(url: String, dest: File) {
-    if (dest.exists() && dest.length() > 0L) return
+    val video = dest.name.endsWith(".mp4")
+    // Из кэша берём только целый файл. Раньше брался любой непустой, и один испорченный скачанный ролик ломал сцену насовсем.
+    if (dest.exists() && dest.length() > 0L && (!video || looksLikeVideo(dest))) return
+    dest.delete()
     val part = File(dest.parentFile, dest.name + ".part")
     part.delete()
     downloadTo(url, part)
@@ -529,6 +547,54 @@ private fun cachedDownload(url: String, dest: File) {
         part.copyTo(dest, overwrite = true)
         part.delete()
     }
+    if (video && !looksLikeVideo(dest)) {
+        dest.delete()
+        throw Exception("сервис вернул не видео")
+    }
+}
+
+// Подбирает и скачивает ролик для сцены. Если он не скачался или не открывается, убирает его из кэша и берёт другой (до трёх попыток).
+private suspend fun fetchSceneClip(
+    ctx: Context, work: File, ts: TopicState, sc: TopicScene, i: Int, need: Long,
+    used: MutableSet<Long>, stockKey: String, quality: Int
+): Uri {
+    val pickFile = File(work, "pick_" + sha1Short(ts.stock + "|" + i + "|" + sc.search + "|" + sc.say) + ".txt")
+    var lastError = ""
+    for (attempt in 0 until 3) {
+        currentCoroutineContext().ensureActive()
+        var pick: StockPick? = if (attempt == 0) sc.cands.getOrNull(sc.candIdx) else null
+        if (pick == null && attempt == 0 && pickFile.exists()) {
+            val parts3 = pickFile.readText().split("|", limit = 3)
+            val pid = parts3.getOrNull(0)?.toLongOrNull()
+            val pdur = parts3.getOrNull(1)?.toLongOrNull()
+            val purl = parts3.getOrNull(2)?.trim() ?: ""
+            if (pid != null && pdur != null && purl.isNotEmpty()) pick = StockPick(pid, purl, pdur)
+        }
+        if (pick == null) {
+            val query = sc.search.ifBlank { ts.topic.ifBlank { "nature" } }
+            pick = withContext(Dispatchers.IO) { stockPick(ts.stock, stockKey, query, need, used, quality, ts.animation) }
+            if (pick == null) pick = withContext(Dispatchers.IO) { stockPick(ts.stock, stockKey, "nature landscape", need, used, quality, ts.animation) }
+            if (pick != null) pickFile.writeText(pick.id.toString() + "|" + pick.durMs + "|" + pick.url)
+        }
+        val pk = pick ?: throw Exception("Не нашёл видео для сцены ${i + 1}. Измени слова для поиска.")
+        val src = File(work, "s_" + sha1Short(pk.url) + ".mp4")
+        try {
+            withContext(Dispatchers.IO) { cachedDownload(pk.url, src) }
+            val uri = Uri.fromFile(src)
+            if (withContext(Dispatchers.IO) { readDuration(ctx, uri) } > 0L) return uri
+            lastError = "файл не открывается"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            lastError = e.message ?: "ошибка скачивания"
+        }
+        AppLog.info("видео по теме", "ролик для сцены " + (i + 1) + " не подошёл (" + lastError + "), попытка " + (attempt + 1))
+        src.delete()
+        File(src.path + ".part").delete()
+        pickFile.delete()
+        used.add(pk.id)
+    }
+    throw Exception("Не удалось открыть видео для сцены ${i + 1} ($lastError). Проверь интернет и VPN и нажми «Собрать видео» ещё раз.")
 }
 
 suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
@@ -608,25 +674,7 @@ suspend fun topicBuild(ctx: Context, p: Project, ts: TopicState) {
                     isImage = true
                 } else {
                     say("Подбираю видео: сцена ${i + 1} из $n", 0.3f + 0.1f * i / n)
-                    var pick: StockPick? = sc.cands.getOrNull(sc.candIdx)
-                    val pickFile = File(work, "pick_" + sha1Short(ts.stock + "|" + i + "|" + sc.search + "|" + sc.say) + ".txt")
-                    if (pick == null && pickFile.exists()) {
-                        val parts3 = pickFile.readText().split("|", limit = 3)
-                        val pid = parts3.getOrNull(0)?.toLongOrNull()
-                        val pdur = parts3.getOrNull(1)?.toLongOrNull()
-                        val purl = parts3.getOrNull(2)?.trim() ?: ""
-                        if (pid != null && pdur != null && purl.isNotEmpty()) pick = StockPick(pid, purl, pdur)
-                    }
-                    if (pick == null) {
-                        val query = sc.search.ifBlank { ts.topic.ifBlank { "nature" } }
-                        pick = withContext(Dispatchers.IO) { stockPick(ts.stock, stockKey, query, need, used, p.quality, ts.animation) }
-                        if (pick == null) pick = withContext(Dispatchers.IO) { stockPick(ts.stock, stockKey, "nature landscape", need, used, p.quality, ts.animation) }
-                        if (pick != null) pickFile.writeText(pick.id.toString() + "|" + pick.durMs + "|" + pick.url)
-                    }
-                    val pk = pick ?: throw Exception("Не нашёл видео для сцены ${i + 1}. Измени слова для поиска.")
-                    val src = File(work, "s_" + sha1Short(pk.url) + ".mp4")
-                    withContext(Dispatchers.IO) { cachedDownload(pk.url, src) }
-                    srcUri = Uri.fromFile(src)
+                    srcUri = fetchSceneClip(ctx, work, ts, sc, i, need, used, stockKey, p.quality)
                 }
             }
             val rawDur = if (isImage) need else readDuration(ctx, srcUri)

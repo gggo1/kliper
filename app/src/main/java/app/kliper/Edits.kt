@@ -442,7 +442,7 @@ fun EditsScreen(p: Project) {
             } catch (e: Exception) {
             }
             st.musicUri = uri
-            st.musicName = uri.lastPathSegment ?: "файл"
+            st.musicName = fileDisplayName(ctx, uri, "файл")
         }
     }
     val busy = st.building

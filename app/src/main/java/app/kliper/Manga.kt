@@ -596,7 +596,7 @@ fun MangaScreen(p: Project) {
             } catch (e: Exception) {
             }
             st.musicUri = uri
-            st.musicName = uri.lastPathSegment ?: "файл"
+            st.musicName = fileDisplayName(ctx, uri, "файл")
             st.musicMode = 2
         }
     }

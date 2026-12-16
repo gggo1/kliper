@@ -96,12 +96,18 @@ private fun translate(s: String, depth: Int): String {
     r = UNIT_SEC.replace(r, " s")
     r = UNIT_MIN.replace(r, " min")
     r = UNIT_H.replace(r, " h")
+    r = UNIT_KB.replace(r, " KB")
+    r = UNIT_MB.replace(r, " MB")
+    r = UNIT_GB.replace(r, " GB")
     return r
 }
 
 private val UNIT_SEC = Regex("(?<=\\d) с(?=\\s|$|[.,)])")
 private val UNIT_MIN = Regex("(?<=\\d) мин(?=\\s|$|[.,)])")
 private val UNIT_H = Regex("(?<=\\d) ч(?=\\s|$|[.,)])")
+private val UNIT_KB = Regex("(?<=\\d) КБ(?=\\s|$|[.,)])")
+private val UNIT_MB = Regex("(?<=\\d) МБ(?=\\s|$|[.,)])")
+private val UNIT_GB = Regex("(?<=\\d) ГБ(?=\\s|$|[.,)])")
 
 // Перевод надписи на выбранный язык. На русском возвращает текст как есть.
 fun tr(s: String): String {

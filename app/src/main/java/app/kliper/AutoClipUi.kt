@@ -94,7 +94,7 @@ fun QueueCard(p: Project) {
                 ctx.contentResolver.takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (e: Exception) {
             }
-            AppState.queue.add(QItem(u, (u.lastPathSegment ?: "видео").substringAfterLast('/').take(40)))
+            AppState.queue.add(QItem(u, fileDisplayName(ctx, u, "видео").take(40)))
         }
     }
     val running = AppState.queueRunning

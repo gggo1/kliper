@@ -941,4 +941,11 @@ private fun en6(m: HashMap<String, String>) {
     m["Цвет"] = "Color"
     m["Стекло"] = "Glass"
     m["Полупрозрачные панели с бликами, глянцевые кнопки и плавающая нижняя панель. Настоящего размытия нет."] = "Translucent panels with highlights, glossy buttons and a floating bottom bar. There is no real blur."
+    m["Не удалось открыть видео для сцены {0} ({1}). Проверь интернет и VPN и нажми «Собрать видео» ещё раз."] = "Could not open the video for scene {0} ({1}). Check the internet and VPN and tap “Build video” again."
+    m["Кэш: {0}. Это скачанные ролики для «Видео по теме», недоделанные куски и загруженные обновления. Ключи, настройки, тексты и модели не удаляются."] = "Cache: {0}. These are downloaded clips for “Video by topic”, unfinished pieces and downloaded updates. Keys, settings, texts and models are not deleted."
+    m["Считаю кэш…"] = "Counting the cache…"
+    m["Очистить кэш"] = "Clear cache"
+    m["Сейчас идёт работа: дождись конца и повтори."] = "Work is in progress: wait for it to finish and try again."
+    m["Освобождено: {0}."] = "Freed: {0}."
+    m["Кэш уже пуст."] = "The cache is already empty."
 }

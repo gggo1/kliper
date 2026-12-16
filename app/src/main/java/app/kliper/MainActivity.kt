@@ -1009,7 +1009,7 @@ fun VideoScreen(p: Project, next: () -> Unit) {
             } catch (e: Exception) {
             }
             p.uri = uri
-            p.name = uri.lastPathSegment ?: "видео"
+            p.name = fileDisplayName(ctx, uri, "видео")
             saveLastVideo(ctx, uri, p.name)
             p.durMs = readDuration(ctx, uri)
             p.status = ""

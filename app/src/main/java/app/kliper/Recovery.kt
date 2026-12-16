@@ -129,3 +129,57 @@ fun requestBatteryUnrestricted(ctx: Context) {
         }
     }
 }
+
+// Имя файла, как его видит человек. У документов из галереи в пути стоит номер вида «video:1000024726».
+fun fileDisplayName(ctx: Context, uri: Uri, fallback: String): String {
+    var found: String? = null
+    try {
+        ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) found = c.getString(0)
+        }
+    } catch (e: Exception) {
+    }
+    val n = found
+    if (n != null && n.isNotBlank()) return n
+    return (uri.lastPathSegment ?: fallback).substringAfterLast('/')
+}
+
+// ---------- кэш ----------
+
+fun dirSize(f: File): Long {
+    try {
+        if (f.isFile) return f.length()
+        var sum = 0L
+        f.listFiles()?.forEach { sum += dirSize(it) }
+        return sum
+    } catch (e: Exception) {
+        return 0L
+    }
+}
+
+// Кэш: временные файлы сборки и скачанные ролики для «Видео по теме». Всё это приложение скачает или соберёт заново.
+// Ключи, настройки, готовые тексты, модели и черновик сценария сюда не входят.
+fun cacheSize(ctx: Context): Long = dirSize(ctx.cacheDir) + dirSize(File(ctx.filesDir, "topic_work"))
+
+fun clearCache(ctx: Context): Long {
+    var freed = 0L
+    val roots = listOf(ctx.cacheDir, File(ctx.filesDir, "topic_work"))
+    for (r in roots) {
+        val kids = r.listFiles() ?: continue
+        for (k in kids) {
+            val s = dirSize(k)
+            if (k.deleteRecursively()) freed += s
+        }
+    }
+    return freed
+}
+
+fun fmtBytes(b: Long): String {
+    val k = 1024.0
+    return when {
+        b < 1024L * 1024L -> (b / 1024L).toString() + " КБ"
+        b < 1024L * 1024L * 1024L -> String.format(java.util.Locale.US, "%.1f", b / (k * k)).replace('.', ',') + " МБ"
+        else -> String.format(java.util.Locale.US, "%.2f", b / (k * k * k)).replace('.', ',') + " ГБ"
+    }
+}
+
